@@ -94,7 +94,7 @@ export default function Scan() {
           {trip?.items.map((i) => (
             <li key={i.barcode} className="flex justify-between px-3 py-2">
               <span>{i.name} <span className="text-slate-500 text-xs">{i.barcode}</span></span>
-              <span>{codes.includes(i.barcode) ? "✅" : "⬜"}</span>
+              {codes.includes(i.barcode) ? <span className="font-medium text-green-800">✓ Scanned</span> : <span className="text-slate-500">Not yet</span>}
             </li>
           ))}
         </ul>
