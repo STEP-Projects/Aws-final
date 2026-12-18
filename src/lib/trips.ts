@@ -15,7 +15,7 @@ export type VerifyResult =
   | { ok: false };
 export type ReturnResult = { returned: number; skipped: string[] };
 
-type MovementType = "checkout" | "verified" | "missing" | "checkin";
+export type MovementType = "checkout" | "verified" | "missing" | "checkin";
 
 async function recordMovements(
   c: PoolClient,

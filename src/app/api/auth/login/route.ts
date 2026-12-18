@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { pool } from "@/lib/db";
 import { setSession, type Role } from "@/lib/auth";
+import type { MeResponse } from "@/app/api/me/route";
 
 const Body = z.object({ email: z.string().email(), password: z.string().min(1) });
 
@@ -13,5 +14,5 @@ export async function POST(req: Request) {
   if (!u || !(await bcrypt.compare(p.data.password, u.password_hash)))
     return Response.json({ error: "Wrong email or password" }, { status: 401 });
   await setSession({ id: u.id, name: u.name, role: u.role as Role });
-  return Response.json({ id: u.id, name: u.name, role: u.role });
+  return Response.json({ id: u.id, name: u.name, role: u.role as Role } satisfies MeResponse);
 }

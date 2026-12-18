@@ -2,7 +2,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export type Me = { id: number; name: string; role: "employee" | "inventory_manager" | "admin" | "management" };
+import type { MeResponse } from "@/app/api/me/route";
+
+// the signed-in user, as /api/me and /api/auth/login return it
+export type Me = MeResponse;
 
 // T is the response type the route handler exports; unknown by default so callers must name it.
 export async function api<T = unknown>(path: string, body?: unknown): Promise<T> {
