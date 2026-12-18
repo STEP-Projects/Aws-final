@@ -24,10 +24,12 @@ export default function Login() {
     <main className="min-h-screen grid place-items-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-3 bg-white p-6 rounded-xl shadow">
         <h1 className="text-xl font-semibold">Asset Tracker</h1>
-        <input type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full border rounded px-3 py-2" />
-        <input type="password" required placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full border rounded px-3 py-2" />
-        {err && <p className="text-sm text-red-600">{err}</p>}
-        <button className="w-full py-2 rounded bg-slate-800 text-white">Sign in</button>
+        <label htmlFor="email" className="block text-sm">Email</label>
+        <input id="email" name="email" type="email" autoComplete="username" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full border rounded px-3 py-2" />
+        <label htmlFor="password" className="block text-sm">Password</label>
+        <input id="password" name="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full border rounded px-3 py-2" />
+        {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+        <button type="submit" className="w-full py-2 rounded bg-slate-800 text-white">Sign in</button>
       </form>
     </main>
   );
