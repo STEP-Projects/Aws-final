@@ -104,7 +104,7 @@ export default function Scan() {
           {list.map((i) => (
             <li key={i.barcode} className="flex justify-between px-3 py-2">
               <span>{i.name} <span className="text-slate-500 text-xs">{i.barcode}</span></span>
-              <button onClick={() => setList((l) => l.filter((x) => x.barcode !== i.barcode))} aria-label={`Remove ${i.barcode}`}>✕</button>
+              <button type="button" onClick={() => setList((l) => l.filter((x) => x.barcode !== i.barcode))} aria-label={`Remove ${i.barcode}`} className="-my-2 -mr-3 size-11 grid place-items-center text-slate-500">✕</button>
             </li>
           ))}
         </ul>
