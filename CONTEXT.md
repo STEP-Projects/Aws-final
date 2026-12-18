@@ -9,6 +9,7 @@ Employees take company equipment (cameras, batteries, tripods...) to events. Eac
 1. [`GLOSSARY.md`](GLOSSARY.md): the domain words (Item, Trip, Check out, Verify, Return, Movement). Use them exactly.
 2. [`docs/CODEMAP.md`](docs/CODEMAP.md): what every file does, every API route, request flow, recipes.
 3. [`docs/DATABASE.md`](docs/DATABASE.md): tables, primary/foreign keys, relationships, the rules the code keeps.
+4. [`docs/DEPLOY.md`](docs/DEPLOY.md): deploying, step by step: AWS (RDS + S3 + Amplify) or Docker on any server.
 
 ## Decisions already made (do not re-debate)
 - **PWA, not a native app.** Installable, camera scanning in the browser. The lecturer confirmed a PWA counts as a mobile app (bonus marks).
@@ -45,7 +46,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [x] Schema, auth, all REST endpoints
 - [x] UI: login, scanner (`/scan`), admin (`/admin`), label printing; reviewed at 375/1280 px, 44 px touch targets, keyboard-scrollable tables
 - [x] PWA manifest, icons, minimal service worker
-- [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 9 integration tests (`npm test`)
+- [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 10 integration tests (`npm test`)
 - [x] Everything above merged to `main` (PR #1 UI pass, PR #2 refactor + tests)
 - [ ] AWS: RDS, S3, Amplify (task 1 below)
 - [ ] Tested on a real phone over HTTPS
@@ -55,7 +56,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 
 Each task: what to do, and how you know it's done. Take one, make a branch, open a PR.
 
-1. **Deploy to AWS** (needs someone with the AWS account)
+1. **Deploy to AWS** (needs someone with the AWS account). Follow [`docs/DEPLOY.md`](docs/DEPLOY.md) part A; `amplify.yml` is already in the repo. For a server or lab machine instead, part B (Docker) is ready and tested.
    - RDS PostgreSQL (smallest instance), security group that lets Amplify connect; run `scripts/setup-db.mjs` against it, then change the demo passwords.
    - S3 bucket (private, block public access on) with a CORS rule allowing `PUT` from the Amplify URL; set `S3_BUCKET`.
    - Amplify app connected to this GitHub repo, branch `main`; set every variable from `.env.example`. Give Amplify's compute role `s3:PutObject` and `s3:GetObject` on the bucket (no access keys in code).

@@ -27,6 +27,9 @@ Every route handler follows the same order: **guard → parse with zod → call 
 ```
 db/schema.sql              all tables (see docs/DATABASE.md)
 scripts/setup-db.mjs       create tables + demo users/categories/items
+scripts/set-password.mjs   change one user's password (no password screen yet)
+amplify.yml                AWS Amplify build (see docs/DEPLOY.md, part A)
+Dockerfile, docker-compose.yml, Caddyfile   Docker version: Postgres + app + HTTPS (docs/DEPLOY.md, part B)
 test/                      node:test integration tests on a real Postgres (npm test)
 public/sw.js               minimal service worker (installable PWA; caches nothing)
 public/icon-*.png          PWA icons
