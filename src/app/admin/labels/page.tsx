@@ -1,0 +1,27 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import JsBarcode from "jsbarcode";
+import { api, useMe } from "@/lib/api";
+
+function Label({ code, name }: { code: string; name: string }) {
+  const svg = useRef<SVGSVGElement>(null);
+  useEffect(() => { if (svg.current) JsBarcode(svg.current, code, { format: "CODE128", height: 50, fontSize: 14, margin: 4 }); }, [code]);
+  return (
+    <div className="border p-2 text-center break-inside-avoid">
+      <div className="text-xs truncate">{name}</div>
+      <svg ref={svg} />
+    </div>
+  );
+}
+
+export default function Labels() {
+  const me = useMe();
+  const [items, setItems] = useState<{ barcode: string; name: string }[]>([]);
+  useEffect(() => { if (me) api("/api/items").then(setItems); }, [me]);
+  return (
+    <main className="p-4">
+      <button onClick={() => window.print()} className="print:hidden mb-4 px-4 py-2 rounded bg-slate-800 text-white">Print</button>
+      <div className="grid grid-cols-3 gap-2">{items.map((i) => <Label key={i.barcode} code={i.barcode} name={i.name} />)}</div>
+    </main>
+  );
+}

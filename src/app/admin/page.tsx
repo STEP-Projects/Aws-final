@@ -1,0 +1,129 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { api, logout, useMe, type Row } from "@/lib/api";
+
+const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
+const fmt = (d: string) => new Date(d).toLocaleString();
+
+function Table({ rows, cols }: { rows: Row[]; cols: [string, string, ((v: Row[string], r: Row) => React.ReactNode)?][] }) {
+  return (
+    <div className="overflow-x-auto bg-white rounded-lg">
+      <table className="w-full text-sm">
+        <thead className="text-left text-slate-500"><tr>{cols.map(([k, h]) => <th key={k} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+        <tbody>
+          {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-400" colSpan={cols.length}>Nothing here</td></tr>}
+          {rows.map((r, i) => (
+            <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className="px-3 py-2">{f ? f(r[k], r) : r[k] ?? "-"}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function Admin() {
+  const me = useMe();
+  const router = useRouter();
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Dashboard");
+  const [dash, setDash] = useState<Row | null>(null);
+  const [items, setItems] = useState<Row[]>([]);
+  const [cats, setCats] = useState<Row[]>([]);
+  const [hist, setHist] = useState<Row[]>([]);
+  const [err, setErr] = useState("");
+  const [name, setName] = useState("");
+  const [cat, setCat] = useState("");
+  const [qty, setQty] = useState(1);
+  const [file, setFile] = useState<File | null>(null);
+  const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
+
+  const load = useCallback(async () => {
+    try {
+      const [d, i, c, h] = await Promise.all([api("/api/dashboard"), api("/api/items"), api("/api/categories"), api("/api/history")]);
+      setDash(d); setItems(i as unknown as Row[]); setCats(c as unknown as Row[]); setHist(h as unknown as Row[]); setErr("");
+    } catch (e) { setErr((e as Error).message); }
+  }, []);
+  // fetch-on-mount: load() only sets state after the requests resolve
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (me) load(); }, [me, load]);
+
+  async function addItem(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      let photo_key: string | undefined;
+      if (file) {
+        const { key, url } = await api("/api/upload", { contentType: file.type });
+        const up = await fetch(url, { method: "PUT", headers: { "content-type": file.type }, body: file });
+        if (!up.ok) throw new Error("Photo upload failed");
+        photo_key = key;
+      }
+      await api("/api/items", { name, category_id: Number(cat), quantity: qty, photo_key });
+      setName(""); setQty(1); setFile(null); load();
+    } catch (e) { setErr((e as Error).message); }
+  }
+
+  async function addCat() {
+    const n = prompt("Category name");
+    if (n) api("/api/categories", { name: n }).then(load).catch((e) => setErr(e.message));
+  }
+
+  return (
+    <main className="max-w-5xl mx-auto p-4 space-y-4">
+      <header className="flex justify-between items-center">
+        <h1 className="text-lg font-semibold">Asset Tracker <span className="text-sm font-normal text-slate-500">· {me?.name} ({me?.role.replace("_", " ")})</span></h1>
+        <button onClick={() => logout(router)} className="text-sm text-slate-500 underline">Sign out</button>
+      </header>
+      <nav className="flex gap-1 bg-slate-200 p-1 rounded-lg w-fit">
+        {TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`px-4 py-1.5 rounded-md text-sm ${tab === t ? "bg-white shadow font-medium" : ""}`}>{t}</button>)}
+      </nav>
+      {err && <p className="p-3 rounded bg-red-100 text-red-800 text-sm">{err}</p>}
+
+      {tab === "Dashboard" && dash && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            {[["Available", dash.available, "text-green-700"], ["Checked out", dash.checked_out, "text-blue-700"], ["Missing", dash.missing, "text-red-700"]].map(([l, n, c]) => (
+              <div key={l as string} className="bg-white rounded-lg p-4"><div className={`text-3xl font-semibold ${c}`}>{n}</div><div className="text-sm text-slate-500">{l}</div></div>
+            ))}
+          </div>
+          <h2 className="font-medium text-red-700">Missing items</h2>
+          <Table rows={dash.missing_items} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Last holder"], ["destination", "Event"]]} />
+          <h2 className="font-medium">Currently out ({dash.out.length}, {dash.overdue.length} overdue)</h2>
+          <Table rows={dash.out} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Holder"], ["destination", "Destination"], ["due_at", "Due", (v, r) => <span className={r.overdue ? "text-red-700 font-medium" : ""}>{fmt(v)}{r.overdue && " (overdue)"}</span>]]} />
+        </div>
+      )}
+
+      {tab === "Items" && (
+        <div className="space-y-3">
+          {canEdit && (
+            <form onSubmit={addItem} className="bg-white rounded-lg p-3 flex flex-wrap gap-2 items-end">
+              <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Item name" className="border rounded px-3 py-2" />
+              <select required value={cat} onChange={(e) => setCat(e.target.value)} className="border rounded px-3 py-2 bg-white">
+                <option value="">Category</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <input type="number" min={1} max={50} value={qty} onChange={(e) => setQty(Number(e.target.value))} className="border rounded px-3 py-2 w-20" aria-label="Quantity" />
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
+              <button className="px-4 py-2 rounded bg-slate-800 text-white">Add</button>
+            </form>
+          )}
+          <div className="flex justify-end"><a href="/admin/labels" target="_blank" className="text-sm underline">Print barcode labels</a></div>
+          <Table rows={items} cols={[
+            ["photo_url", "", (v) => (v ? // eslint-disable-next-line @next/next/no-img-element
+<img src={v} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
+            ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],
+            ["status", "Status", (v) => <span className={v === "missing" ? "text-red-700" : v === "checked_out" ? "text-blue-700" : "text-green-700"}>{v.replace("_", " ")}</span>],
+            ["condition", "Condition"], ["holder", "Holder"],
+          ]} />
+        </div>
+      )}
+
+      {tab === "Categories" && (
+        <div className="space-y-3">
+          {canEdit && <button onClick={addCat} className="px-4 py-2 rounded bg-slate-800 text-white text-sm">Add category</button>}
+          <Table rows={cats} cols={[["name", "Category"], ["items", "Items"]]} />
+        </div>
+      )}
+
+      {tab === "History" && <Table rows={hist} cols={[["at", "When", fmt], ["type", "Action"], ["item", "Item"], ["barcode", "Barcode"], ["employee", "Employee"], ["location", "Location"], ["condition", "Condition"]]} />}
+    </main>
+  );
+}
