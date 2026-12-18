@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+
+# local design-review notes (unslop-anything), not part of the app
+.unslop-anything/

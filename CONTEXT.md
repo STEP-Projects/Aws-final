@@ -83,7 +83,7 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 ## How it was tested
 - `npm test`: 9 integration tests on real Postgres: Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters and overdue.
 - End to end in a browser (Playwright + Brave headless, fake camera) against the production build: login, check out, unknown and already-out scans, 409 body, 403 for employees on the dashboard, Verify with a Missing Item, dashboard counts, history, Return of a Missing Item as damaged, Trip closing. That script isn't in the repo (it would need `playwright-core` as a dev dependency).
-- UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation; report in `.unslop-anything/visits/`.
+- UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation: dark-mode phones showed white-on-white text (fixed by going light only), admin scrolled sideways on phones, low contrast, small touch targets; all fixed in PR #1.
 - **Not tested yet:** a real phone camera, iOS Safari, the Amplify build, RDS, S3 uploads.
 
 ## Known shortcuts
