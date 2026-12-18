@@ -24,7 +24,8 @@ export default function Scan() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadTrips = () =>
-    api<Trip[]>("/api/checkout").then((t) => { setTrips(t); setTripId((id) => (t.some((x) => x.id === id) ? id : t[0]?.id ?? null)); });
+    api<Trip[]>("/api/checkout").then((t) => { setTrips(t); setTripId((id) => (t.some((x) => x.id === id) ? id : t[0]?.id ?? null)); })
+      .catch((e) => setMsg({ ok: false, text: `Could not load trips: ${e.message}. Check your connection and reload the page.` }));
   useEffect(() => { if (me) loadTrips(); }, [me]);
 
   function reset(m: Mode) { setMode(m); setList([]); setCodes([]); setMsg(null); }
