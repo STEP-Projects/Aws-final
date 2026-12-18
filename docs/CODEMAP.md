@@ -37,6 +37,7 @@ src/
   lib/                     server-side logic and shared helpers
     db.ts                  pg Pool (one per process) + tx() transaction helper
     auth.ts                JWT session cookie (jose), getSession(), guard(...roles)
+    login-limit.ts         limits sign-in attempts per email and IP (table login_attempts)
     trips.ts               Trip lifecycle: openTrips, checkOut, verify, returnItems
     items.ts               findItems({ barcode?, status? }) + the Item type
     s3.ts                  presigned PUT (upload) and GET (view) URLs for item photos
@@ -62,7 +63,7 @@ src/
 
 | Method & path | Who | What it does | Code it calls |
 |---|---|---|---|
-| `POST /api/auth/login` | anyone | check email + bcrypt password, set the `session` cookie (12 h) | `setSession` |
+| `POST /api/auth/login` | anyone | check email + bcrypt password, set the `session` cookie (12 h); `429` after 5 tries per email (50 per IP) in 15 min | `allowAttempt`, `setSession` |
 | `POST /api/auth/logout` | anyone | delete the cookie | |
 | `GET /api/me` | signed in | who am I (`{ id, name, role }`) | `guard` |
 | `GET /api/items?status=` | signed in | all Items, newest first, with holder, overdue, photo URL | `findItems` |
@@ -101,6 +102,12 @@ Pages are client components (`"use client"`). `useMe()` loads `/api/me` and send
 4. `findItems` turns `photo_key` into a 1-hour signed GET URL.
 
 The bucket needs a CORS rule that allows `PUT` from the app's origin. Credentials come from the Amplify compute role, never from keys in the code.
+
+## Security headers
+
+`next.config.ts` adds these to every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` plus CSP `frame-ancestors 'none'` (no other site may frame the app), `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), microphone=(), geolocation=()`, and in production `Strict-Transport-Security` (one year). Every `/api/*` answer also gets `Cache-Control: no-store`. `X-Powered-By` is off.
+
+There is no full Content-Security-Policy yet: Next.js inline scripts would need a per-request nonce. If you add an iframe, a third-party script, or the microphone, change these first.
 
 ## Environment variables
 

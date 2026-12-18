@@ -128,6 +128,18 @@ Composite primary key `(trip_id, item_id)`: an Item appears once per Trip. Over 
 
 Rows are only ever inserted, never updated or deleted.
 
+### `login_attempts`: recent sign-in attempts (slows down password guessing)
+| Column | Type | Key / rule |
+|---|---|---|
+| `id` | bigserial | **PK** |
+| `email` | text | the email typed, lower-cased; **not** an FK on purpose, so unknown emails count too |
+| `ip` | text | client IP from our proxy's `X-Forwarded-For` entry, or null |
+| `at` | timestamptz | default now(); indexes `(email, at)` and `(ip, at)` |
+
+Kept by [`src/lib/login-limit.ts`](../src/lib/login-limit.ts): each attempt is recorded before the password is checked; more than 5 per email or 50 per IP in 15 minutes gets `429`. A correct password deletes that email's rows. Rows older than a day are deleted. Not part of the domain: no other table points here.
+
+**Existing database** (created before this table): run `node --env-file=<env file> scripts/setup-db.mjs` once more. It only adds what's missing; it doesn't touch existing users, passwords or Items.
+
 ## Relationships in plain words
 
 - A **category** has many **items**; every item has exactly one category.

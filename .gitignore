@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local design-review notes (unslop-anything), not part of the app
 .unslop-anything/
+
+# security check report: lists the app's weak spots, never commit it
+LOCKDOWN_REPORT.md
