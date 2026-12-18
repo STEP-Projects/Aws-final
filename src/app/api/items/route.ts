@@ -14,7 +14,8 @@ const Body = z.object({
   name: z.string().trim().min(1).max(80),
   category_id: z.number().int(),
   quantity: z.number().int().min(1).max(50).default(1),
-  photo_key: z.string().max(200).optional(),
+  // only a key that /api/upload handed out (items/<uuid>), never another object in the bucket
+  photo_key: z.string().regex(/^items\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).optional(),
 });
 
 export async function POST(req: Request) {
