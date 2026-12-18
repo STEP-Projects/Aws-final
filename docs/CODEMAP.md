@@ -103,6 +103,12 @@ Pages are client components (`"use client"`). `useMe()` loads `/api/me` and send
 
 The bucket needs a CORS rule that allows `PUT` from the app's origin. Credentials come from the Amplify compute role, never from keys in the code.
 
+## Security headers
+
+`next.config.ts` adds these to every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` plus CSP `frame-ancestors 'none'` (no other site may frame the app), `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), microphone=(), geolocation=()`, and in production `Strict-Transport-Security` (one year). Every `/api/*` answer also gets `Cache-Control: no-store`. `X-Powered-By` is off.
+
+There is no full Content-Security-Policy yet: Next.js inline scripts would need a per-request nonce. If you add an iframe, a third-party script, or the microphone, change these first.
+
 ## Environment variables
 
 See [`.env.example`](../.env.example): `DATABASE_URL`, `DATABASE_SSL` (`false` only for local Postgres), `AUTH_SECRET` (32+ random chars), `S3_REGION` (the bucket's region), `S3_BUCKET` (empty = no photo uploads). Tests use `TEST_DATABASE_URL`.
