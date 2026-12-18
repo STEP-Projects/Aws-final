@@ -70,7 +70,7 @@ export default function Scan() {
     <main className="max-w-md mx-auto p-4 space-y-3">
       <header className="flex justify-between items-center">
         <h1 className="font-semibold">Hi {me?.name ?? "…"}</h1>
-        <button onClick={() => logout(router)} className="text-sm text-slate-500 underline">Sign out</button>
+        <button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button>
       </header>
       <nav aria-label="Scan mode" className="grid grid-cols-3 gap-1 bg-slate-200 p-1 rounded-lg">
         {TABS.map(([m, label]) => (
