@@ -13,7 +13,7 @@ function Table({ caption, rows, cols }: { caption: string; rows: Row[]; cols: [s
         <caption className="sr-only">{caption}</caption>
         <thead className="text-left text-slate-500"><tr>{cols.map(([k, h]) => <th key={k} scope="col" className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-400" colSpan={cols.length}>Nothing here</td></tr>}
+          {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-500" colSpan={cols.length}>Nothing here</td></tr>}
           {rows.map((r, i) => (
             <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className="px-3 py-2">{f ? f(r[k], r) : r[k] ?? "-"}</td>)}</tr>
           ))}

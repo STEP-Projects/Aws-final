@@ -93,17 +93,17 @@ export default function Scan() {
         <ul className="bg-white rounded-lg divide-y">
           {trip?.items.map((i) => (
             <li key={i.barcode} className="flex justify-between px-3 py-2">
-              <span>{i.name} <span className="text-slate-400 text-xs">{i.barcode}</span></span>
+              <span>{i.name} <span className="text-slate-500 text-xs">{i.barcode}</span></span>
               <span>{codes.includes(i.barcode) ? "✅" : "⬜"}</span>
             </li>
           ))}
         </ul>
       ) : (
         <ul className="bg-white rounded-lg divide-y">
-          {list.length === 0 && <li className="px-3 py-2 text-slate-400">Scan items to add them</li>}
+          {list.length === 0 && <li className="px-3 py-2 text-slate-500">Scan items to add them</li>}
           {list.map((i) => (
             <li key={i.barcode} className="flex justify-between px-3 py-2">
-              <span>{i.name} <span className="text-slate-400 text-xs">{i.barcode}</span></span>
+              <span>{i.name} <span className="text-slate-500 text-xs">{i.barcode}</span></span>
               <button onClick={() => setList((l) => l.filter((x) => x.barcode !== i.barcode))} aria-label={`Remove ${i.barcode}`}>✕</button>
             </li>
           ))}
