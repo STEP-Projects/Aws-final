@@ -49,6 +49,7 @@ Repo: https://github.com/STEP-Projects/Aws-final.git
 
 ## Merged branches
 - `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode` merged into main with `--no-ff` on Dec 19, 2026 (no GitHub PRs: `gh` was not logged in; pushed over SSH). Build, tsc and eslint pass after the merge.
+- `fix/ui-unslop` (not merged yet): UI pass. Dark-mode devices got unreadable white-on-white, admin scrolled sideways at 375px, low-contrast barcodes, emoji-only verify state, tiny remove button, failed trip load shown as 'No open trips'. App is now light only. Report in `.unslop-anything/visits/`.
 - Rule we agreed: fixes go on their own branch, one commit message per change saying what changed and what did not.
 
 ## How it was tested
