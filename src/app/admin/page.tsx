@@ -108,7 +108,7 @@ export default function Admin() {
           )}
           <div className="flex justify-end"><a href="/admin/labels" target="_blank" className="text-sm underline">Print barcode labels</a></div>
           <Table caption="All items" rows={items} cols={[
-            ["photo_url", "", (v) => (v ? // eslint-disable-next-line @next/next/no-img-element
+            ["photo_url", "Photo", (v) => (v ? // eslint-disable-next-line @next/next/no-img-element
 <img src={v} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
             ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],
             ["status", "Status", (v) => <span className={v === "missing" ? "text-red-700" : v === "checked_out" ? "text-blue-700" : "text-green-700"}>{v.replace("_", " ")}</span>],
