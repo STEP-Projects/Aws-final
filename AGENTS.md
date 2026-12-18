@@ -15,3 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## This project
+
+Read [CONTEXT.md](CONTEXT.md) first: decisions not to re-debate, status, the prioritised next tasks and the rules (branch + PR, one commit per change, run `tsc`, `eslint`, `build` and `npm test` before a PR). Then [GLOSSARY.md](GLOSSARY.md) for the domain words, [docs/CODEMAP.md](docs/CODEMAP.md) for what each file does, and [docs/DATABASE.md](docs/DATABASE.md) for tables and keys.

@@ -1,0 +1,192 @@
+# Database
+
+PostgreSQL (local for development, AWS RDS in production). The whole schema is one file: [`db/schema.sql`](../db/schema.sql). It only uses `CREATE ... IF NOT EXISTS`, so running it again is safe but **it never alters an existing table**: a column change needs its own `ALTER TABLE` migration (there is no migration tool yet).
+
+Domain words (Item, Trip, Verify, Return, Movement...) are defined in [`GLOSSARY.md`](../GLOSSARY.md).
+
+## Diagram
+
+GitHub renders this diagram. `||--o{` means "one to many".
+
+```mermaid
+erDiagram
+    users ||--o{ trips : "takes"
+    users ||--o{ movements : "did"
+    categories ||--o{ items : "groups"
+    trips ||--|{ trip_items : "contains"
+    items ||--o{ trip_items : "is on"
+    items ||--o{ movements : "history of"
+    trips |o--o{ movements : "during"
+
+    users {
+        serial id PK
+        text name
+        text email UK
+        text password_hash
+        text role "employee | inventory_manager | admin | management"
+    }
+    categories {
+        serial id PK
+        text name UK
+    }
+    items {
+        serial id PK
+        text barcode UK "AST-000123"
+        text name
+        int category_id FK
+        text status "available | checked_out | missing"
+        text condition "good | damaged"
+        text photo_key "S3 key, nullable"
+    }
+    trips {
+        serial id PK
+        int user_id FK
+        text destination
+        timestamptz out_at
+        timestamptz due_at
+        timestamptz closed_at "null while open"
+    }
+    trip_items {
+        int trip_id PK, FK
+        int item_id PK, FK
+        timestamptz returned_at "null while out"
+    }
+    movements {
+        serial id PK
+        int item_id FK
+        int user_id FK
+        int trip_id FK "nullable"
+        text type "checkout | verified | missing | checkin"
+        text location
+        text condition
+        text notes
+        timestamptz at
+    }
+```
+
+## Tables
+
+### `users`: people who sign in
+| Column | Type | Key / rule |
+|---|---|---|
+| `id` | serial | **PK** |
+| `name` | text | shown in the UI and history |
+| `email` | text | **UNIQUE**, used to log in; login compares with `lower(input)`, so store it lower-case |
+| `password_hash` | text | bcrypt hash, never the password |
+| `role` | text | CHECK: `employee`, `inventory_manager`, `admin`, `management` |
+
+Users are created only by `scripts/setup-db.mjs` today. There is no screen to add, edit or remove a user.
+
+### `categories`: kinds of Item
+| Column | Type | Key / rule |
+|---|---|---|
+| `id` | serial | **PK** |
+| `name` | text | **UNIQUE** (Camera, Battery...) |
+
+### `items`: one row per physical piece of equipment
+| Column | Type | Key / rule |
+|---|---|---|
+| `id` | serial | **PK** |
+| `barcode` | text | **UNIQUE**, always `'AST-' + id padded to 6 digits`, made in the same INSERT as the id |
+| `name` | text | two identical cameras are two rows with the same name |
+| `category_id` | int | **FK → categories.id** |
+| `status` | text | CHECK: `available`, `checked_out`, `missing` (default `available`) |
+| `condition` | text | CHECK: `good`, `damaged` (default `good`), set at Return |
+| `photo_key` | text | S3 object key or null; the browser gets a signed URL, never the key's file |
+
+### `trips`: one employee taking Items to one place
+| Column | Type | Key / rule |
+|---|---|---|
+| `id` | serial | **PK** |
+| `user_id` | int | **FK → users.id**: who took the Items |
+| `destination` | text | event location typed at Check out |
+| `out_at` | timestamptz | default now() |
+| `due_at` | timestamptz | the promised return time; overdue = `due_at < now()` |
+| `closed_at` | timestamptz | **null = open**; set when the last Item of the Trip is Returned |
+
+### `trip_items`: which Items are on which Trip (join table)
+| Column | Type | Key / rule |
+|---|---|---|
+| `trip_id` | int | **PK part**, **FK → trips.id** |
+| `item_id` | int | **PK part**, **FK → items.id** |
+| `returned_at` | timestamptz | **null = still out**; set at Return |
+
+Composite primary key `(trip_id, item_id)`: an Item appears once per Trip. Over time one Item is on many Trips (one row per Trip).
+
+### `movements`: append-only history (audit log)
+| Column | Type | Key / rule |
+|---|---|---|
+| `id` | serial | **PK** |
+| `item_id` | int | **FK → items.id** |
+| `user_id` | int | **FK → users.id**: who did it |
+| `trip_id` | int | **FK → trips.id**, nullable (every current type has a Trip) |
+| `type` | text | CHECK: `checkout`, `verified`, `missing`, `checkin` (`checkin` = Return) |
+| `location` | text | destination for checkout/verify, `'Office'` for Return |
+| `condition` | text | only on `checkin` |
+| `notes` | text | optional, only on `checkin` |
+| `at` | timestamptz | default now(); index `movements_at` for newest-first history |
+
+Rows are only ever inserted, never updated or deleted.
+
+## Relationships in plain words
+
+- A **category** has many **items**; every item has exactly one category.
+- A **user** takes many **trips**; a trip belongs to one user.
+- A **trip** has one or more **items** through `trip_items`; an item can be on many trips over time, but **on at most one open trip at a time** (see rules below).
+- Every status change of an **item** writes one **movement** that points at the item, the user who did it and the trip.
+
+## Rules the code keeps (not enforced by the database)
+
+These are kept by [`src/lib/trips.ts`](../src/lib/trips.ts), the only code that changes `items.status`, `trip_items` or `trips.closed_at`. Change them there, and only there, and run `npm test`.
+
+1. **Status matches trip_items.** `status = 'available'` ⇔ the item has no `trip_items` row with `returned_at IS NULL`. `checked_out` or `missing` ⇔ exactly one such row.
+2. **Only Available items can be checked out**, and Check out is all or nothing: one unknown or unavailable barcode rejects the whole Trip. Rows are locked with `SELECT ... FOR UPDATE`, so two people can't take the same Item (there's a test for this).
+3. **Verify**: scanned items on the Trip become `checked_out` (a `missing` one comes back), unscanned ones become `missing`. Each gets a `verified` or `missing` movement.
+4. **Return**: sets `returned_at`, `status = 'available'`, the condition, writes a `checkin` movement, then closes the Trip if none of its items is still out. A `missing` item can be Returned.
+5. **One movement per item per change**, written in the same transaction as the change.
+
+## Lifecycle of an Item
+
+```mermaid
+stateDiagram-v2
+    [*] --> available: item created
+    available --> checked_out: Check out
+    checked_out --> missing: Verify, not scanned
+    missing --> checked_out: Verify, scanned again
+    checked_out --> available: Return
+    missing --> available: Return
+```
+
+There is no write-off: a Missing Item that never comes back keeps its Trip open forever. That is a known gap (see CONTEXT.md, next tasks).
+
+## Useful queries
+
+```sql
+-- Who has what right now
+SELECT i.barcode, i.name, i.status, u.name AS holder, t.destination, t.due_at
+FROM items i
+JOIN trip_items ti ON ti.item_id = i.id AND ti.returned_at IS NULL
+JOIN trips t ON t.id = ti.trip_id
+JOIN users u ON u.id = t.user_id;
+
+-- Full history of one item
+SELECT m.at, m.type, u.name, m.location, m.condition, m.notes
+FROM movements m JOIN users u ON u.id = m.user_id
+WHERE m.item_id = (SELECT id FROM items WHERE barcode = 'AST-000001')
+ORDER BY m.at;
+
+-- Check rule 1 (should return no rows)
+SELECT i.barcode, i.status, count(ti.*) AS open_rows
+FROM items i LEFT JOIN trip_items ti ON ti.item_id = i.id AND ti.returned_at IS NULL
+GROUP BY i.id
+HAVING (i.status = 'available') <> (count(ti.*) = 0) OR count(ti.*) > 1;
+```
+
+## Setting up a database
+
+```bash
+# creates tables (if missing), 4 demo users, 4 categories, 10 demo items (only if items is empty)
+node --env-file=.env.local scripts/setup-db.mjs
+```
+
+Demo logins (password `password123`): `employee@demo.com`, `manager@demo.com` (inventory_manager), `admin@demo.com`, `management@demo.com`. Do not run the demo users against the real production database without changing their passwords.
