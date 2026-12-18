@@ -72,10 +72,10 @@ export default function Admin() {
     <main className="max-w-5xl mx-auto p-4 space-y-4">
       <header className="flex justify-between items-center">
         <h1 className="text-lg font-semibold">Asset Tracker <span className="text-sm font-normal text-slate-500">· {me?.name} ({me?.role.replace("_", " ")})</span></h1>
-        <span className="flex gap-3"><button onClick={load} className="py-2 text-sm text-slate-600 underline">Refresh</button><button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button></span>
+        <span className="flex shrink-0 gap-3"><button onClick={load} className="py-2 text-sm text-slate-600 underline">Refresh</button><button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button></span>
       </header>
-      <nav aria-label="Admin sections" className="flex gap-1 bg-slate-200 p-1 rounded-lg w-fit">
-        {TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); load(); }} className={`px-4 py-1.5 rounded-md text-sm ${tab === t ? "bg-white shadow font-medium" : ""}`}>{t}</button>)}
+      <nav aria-label="Admin sections" className="flex gap-1 bg-slate-200 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
+        {TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); load(); }} className={`px-2 sm:px-4 py-1.5 rounded-md text-sm ${tab === t ? "bg-white shadow font-medium" : ""}`}>{t}</button>)}
       </nav>
       {err && <p role="alert" className="p-3 rounded bg-red-100 text-red-800 text-sm">{err}</p>}
 
