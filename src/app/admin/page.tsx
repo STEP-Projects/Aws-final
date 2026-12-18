@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api, logout, useMe, type Row } from "@/lib/api";
 
 const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
-const fmt = (d: string) => new Date(d).toLocaleString();
+const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Table({ caption, rows, cols }: { caption: string; rows: Row[]; cols: [string, string, ((v: Row[string], r: Row) => React.ReactNode)?][] }) {
   return (
