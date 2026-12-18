@@ -14,8 +14,7 @@ export default function Scanner({ onScan }: { onScan: (code: string) => void }) 
     const reader = new BrowserMultiFormatReader();
     let stop: (() => void) | undefined;
     let last = "", lastAt = 0, dead = false;
-    // Deferred so React Strict Mode's mount/unmount/mount in dev never starts the first camera
-    // (its late stop() would otherwise kill the second stream and leave a blank video).
+    // deferred: under Strict Mode the first mount's late stop() killed the remount's stream
     const t = setTimeout(() => reader
       .decodeFromConstraints({ video: { facingMode: "environment" } }, video.current!, (res) => {
         if (!res) return;
