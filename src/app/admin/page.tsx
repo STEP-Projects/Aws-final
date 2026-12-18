@@ -15,7 +15,7 @@ function Table({ caption, rows, cols }: { caption: string; rows: Row[]; cols: [s
         <tbody>
           {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-500" colSpan={cols.length}>Nothing here</td></tr>}
           {rows.map((r, i) => (
-            <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className="px-3 py-2">{f ? f(r[k], r) : r[k] ?? "-"}</td>)}</tr>
+            <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className={`px-3 py-2 ${k === "barcode" ? "font-mono whitespace-nowrap" : ""}`}>{f ? f(r[k], r) : r[k] ?? "-"}</td>)}</tr>
           ))}
         </tbody>
       </table>
