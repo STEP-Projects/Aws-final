@@ -48,7 +48,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [x] PWA manifest, icons, minimal service worker
 - [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 15 integration tests (`npm test`)
 - [x] Everything above merged to `main` (PR #1 UI pass, PR #2 refactor + tests)
-- [ ] AWS: RDS, S3, Amplify (task 1 below)
+- [ ] AWS: RDS, S3, Amplify (task 1 below; then the checklist in "Not checked yet")
 - [ ] Tested on a real phone over HTTPS
 - [ ] Demo script and slides
 
@@ -86,7 +86,21 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 - `npm test`: 15 integration tests on real Postgres: login limit (per email, per IP, parallel attempts, window, reset), Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
 - End to end in a browser (Playwright + Brave headless, fake camera) against the production build: login, check out, unknown and already-out scans, 409 body, 403 for employees on the dashboard, Verify with a Missing Item, dashboard counts, history, Return of a Missing Item as damaged, Trip closing. That script isn't in the repo (it would need `playwright-core` as a dev dependency).
 - UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation: dark-mode phones showed white-on-white text (fixed by going light only), admin scrolled sideways on phones, low contrast, small touch targets; all fixed in PR #1.
-- **Not tested yet:** a real phone camera, iOS Safari, the Amplify build, RDS, S3 uploads.
+- **Not tested yet:** see the next section.
+
+## Not checked yet: do these after deploying
+
+Everything below was impossible to test without the AWS account or a phone. Tick each box in a PR when it's done; if one fails, open an issue with what you saw.
+
+- [ ] **Amplify build** works with `amplify.yml` and Node 22 (`docs/DEPLOY.md` A4). *Check:* the build log is green and the `https://main.<id>.amplifyapp.com` URL opens the login page. If pages give 500 but the API works, suspect `cacheComponents` in `next.config.ts` (see DEPLOY.md A6) and tell the team before changing it.
+- [ ] **RDS** connects and the new `login_attempts` table exists. *Check:* run `node --env-file=.env.rds scripts/setup-db.mjs` (safe to rerun, it doesn't touch users or passwords), then sign in on the Amplify URL.
+- [ ] **Demo passwords changed** on RDS (`scripts/set-password.mjs`, DEPLOY.md A1). The sign-in limit slows guessing down; it doesn't make `password123` safe.
+- [ ] **S3 photo upload**: CORS rule and the Amplify compute role (DEPLOY.md A2, A3). *Check:* Admin → Items → add an Item with a photo; the thumbnail shows. A CORS error in the browser console means the Amplify URL isn't in the bucket's CORS rule; `AccessDenied` means the role or its policy is wrong.
+- [ ] **Sign-in limit sees the real client IP on Amplify.** The per-IP limit takes the last `X-Forwarded-For` entry, which is the client only if CloudFront appends it last. *Check:* temporarily log `clientIp(req)` in `src/app/api/auth/login/route.ts`, sign in from two different networks (Wi-Fi and phone data) and compare in the Amplify logs (Monitoring → hosting compute logs), then remove the log. If both show the same address, the per-IP limit acts as one shared limit of 50 wrong passwords per 15 minutes for everyone: raise `MAX_PER_IP` in `src/lib/login-limit.ts` or read the right header. The per-email limit (5 per 15 min) works either way.
+- [ ] **Security headers survive Amplify.** *Check:* `curl -sI https://main.<id>.amplifyapp.com/login` shows `X-Frame-Options: DENY`, `Strict-Transport-Security` and `Content-Security-Policy: frame-ancestors 'none'`; `curl -sI .../api/me` shows `Cache-Control: no-store`.
+- [ ] **Real phones** (task 2): Android Chrome and iPhone Safari on the Amplify URL: install to home screen, the camera starts (the new `Permissions-Policy: camera=(self)` must not block it), scan a printed label, run Check out → Verify → Return.
+- [ ] **RDS certificate** (task 5): only after everything above works, pin the AWS RDS CA bundle in `src/lib/db.ts` and confirm the app still connects. Don't do this right before the demo: a mistake cuts the app off from its database.
+- [ ] **Docker on a real server** (optional, DEPLOY.md B): a domain gets a real certificate; phones on a lab network accept the self-signed one and the camera starts.
 
 ## Known shortcuts
 - RDS TLS certificate not pinned (task 5).
