@@ -1,0 +1,45 @@
+# Asset tracking
+
+Company equipment that employees take to events and bring back, and the record of where each piece is.
+
+## Language
+
+**Item**:
+One physical unit of equipment with its own barcode (`AST-000123`). Two identical cameras are two **Items**.
+_Avoid_: asset (in code), product, unit
+
+**Category**:
+A kind of **Item**, such as Camera or Battery.
+_Avoid_: type, group
+
+**Trip**:
+One employee taking a set of **Items** to one destination, with a due date. Open until every one of its **Items** is **Returned**.
+_Avoid_: booking, loan, checkout (as a noun)
+
+**Check out**:
+Starting a **Trip**: the employee scans the **Items** they take. Only **Available** **Items** can be checked out.
+_Avoid_: borrow, issue
+
+**Verify**:
+At the event, the employee scans the **Items** of a **Trip** they still have. Every unscanned **Item** becomes **Missing**; a **Missing** **Item** that is scanned again is restored.
+_Avoid_: audit, stocktake
+
+**Return**:
+Back at the office, scanning an **Item** ends its part in the **Trip** and makes it **Available** again, recording its condition.
+_Avoid_: check-in (the stored **Movement** type is still `checkin`)
+
+**Movement**:
+One entry in the append-only history of an **Item**: who, when, where, and which of **Check out**, **Verify**, **Missing** or **Return** happened.
+_Avoid_: log entry, event, transaction
+
+### Item status
+
+**Available**:
+In the office and free to **Check out**.
+
+**Checked out**:
+On an open **Trip** and seen at the last **Verify**, if any.
+
+**Missing**:
+Not seen at the last **Verify**. Still belongs to its **Trip** until **Returned**; there is no write-off.
+_Avoid_: lost
