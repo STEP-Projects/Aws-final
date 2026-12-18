@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { guard } from "@/lib/auth";
-import { checkOut, openTrips, type CheckOutResult } from "@/lib/trips";
+import { checkOut, openTrips, type CheckOutResult, type OpenTrip } from "@/lib/trips";
 
+export type OpenTripsResponse = OpenTrip[];
 export type CheckOutResponse = Omit<Extract<CheckOutResult, { ok: true }>, "ok">;
 export type CheckOutRejection = Omit<Extract<CheckOutResult, { ok: false }>, "ok"> & { error: string };
 
@@ -9,7 +10,7 @@ export type CheckOutRejection = Omit<Extract<CheckOutResult, { ok: false }>, "ok
 export async function GET() {
   const s = await guard();
   if (s instanceof Response) return s;
-  return Response.json(await openTrips(s.id));
+  return Response.json((await openTrips(s.id)) satisfies OpenTripsResponse);
 }
 
 const Body = z.object({

@@ -9,6 +9,7 @@ Employees take company equipment (cameras, batteries, tripods...) to events. Eac
 1. [`GLOSSARY.md`](GLOSSARY.md): the domain words (Item, Trip, Check out, Verify, Return, Movement). Use them exactly.
 2. [`docs/CODEMAP.md`](docs/CODEMAP.md): what every file does, every API route, request flow, recipes.
 3. [`docs/DATABASE.md`](docs/DATABASE.md): tables, primary/foreign keys, relationships, the rules the code keeps.
+4. [`docs/DEPLOY.md`](docs/DEPLOY.md): deploying, step by step: AWS (RDS + S3 + Amplify) or Docker on any server.
 
 ## Decisions already made (do not re-debate)
 - **PWA, not a native app.** Installable, camera scanning in the browser. The lecturer confirmed a PWA counts as a mobile app (bonus marks).
@@ -16,8 +17,9 @@ Employees take company equipment (cameras, batteries, tripods...) to events. Eac
 - **AWS**: PostgreSQL on **RDS**, item photos on **S3**, hosting on **Amplify**. Code on **GitHub**.
 - Raw SQL with `pg` (no ORM). Auth = signed JWT in an httpOnly cookie (`jose`), passwords hashed with `bcryptjs`.
 - Barcodes: each physical unit gets its own `AST-000123`, Code128, scanned with `@zxing/browser`, drawn with `jsbarcode`.
-- **All Item status changes go through `src/lib/trips.ts`**; all Item reads go through `findItems()` in `src/lib/items.ts`.
+- **All Item status changes go through `src/lib/trips.ts`.** Screens read Items through `findItems()` in `src/lib/items.ts`; the only other reads of `items` are inside `trips.ts` transactions and the dashboard, category and history counts/joins.
 - **Light theme only** (no dark palette yet). **No write-off** for Missing Items yet (see next tasks).
+- **The scan screen keeps its state in `useState`, on purpose.** An architecture review suggested a reducer and deleting the client's "must be Available" check; rejected because that check gives instant feedback per scan from the status the server just returned (the server's 409 only comes at submit), and the screen has a single caller. Don't re-suggest it unless the screen gets a second caller.
 - **Next.js 16 differs from older versions.** Read `node_modules/next/dist/docs/` before using a Next API (`params` and `cookies()` are async; `cacheComponents` is on).
 
 ## Roles
@@ -44,7 +46,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [x] Schema, auth, all REST endpoints
 - [x] UI: login, scanner (`/scan`), admin (`/admin`), label printing; reviewed at 375/1280 px, 44 px touch targets, keyboard-scrollable tables
 - [x] PWA manifest, icons, minimal service worker
-- [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 9 integration tests (`npm test`)
+- [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 10 integration tests (`npm test`)
 - [x] Everything above merged to `main` (PR #1 UI pass, PR #2 refactor + tests)
 - [ ] AWS: RDS, S3, Amplify (task 1 below)
 - [ ] Tested on a real phone over HTTPS
@@ -54,7 +56,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 
 Each task: what to do, and how you know it's done. Take one, make a branch, open a PR.
 
-1. **Deploy to AWS** (needs someone with the AWS account)
+1. **Deploy to AWS** (needs someone with the AWS account). Follow [`docs/DEPLOY.md`](docs/DEPLOY.md) part A; `amplify.yml` is already in the repo. For a server or lab machine instead, part B (Docker) is ready and tested.
    - RDS PostgreSQL (smallest instance), security group that lets Amplify connect; run `scripts/setup-db.mjs` against it, then change the demo passwords.
    - S3 bucket (private, block public access on) with a CORS rule allowing `PUT` from the Amplify URL; set `S3_BUCKET`.
    - Amplify app connected to this GitHub repo, branch `main`; set every variable from `.env.example`. Give Amplify's compute role `s3:PutObject` and `s3:GetObject` on the bucket (no access keys in code).
@@ -81,9 +83,9 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 - **Don't re-debate the decisions above**; if one really must change, say why in the PR.
 
 ## How it was tested
-- `npm test`: 9 integration tests on real Postgres: Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters and overdue.
+- `npm test`: 10 integration tests on real Postgres: Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
 - End to end in a browser (Playwright + Brave headless, fake camera) against the production build: login, check out, unknown and already-out scans, 409 body, 403 for employees on the dashboard, Verify with a Missing Item, dashboard counts, history, Return of a Missing Item as damaged, Trip closing. That script isn't in the repo (it would need `playwright-core` as a dev dependency).
-- UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation; report in `.unslop-anything/visits/`.
+- UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation: dark-mode phones showed white-on-white text (fixed by going light only), admin scrolled sideways on phones, low contrast, small touch targets; all fixed in PR #1.
 - **Not tested yet:** a real phone camera, iOS Safari, the Amplify build, RDS, S3 uploads.
 
 ## Known shortcuts

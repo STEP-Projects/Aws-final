@@ -14,6 +14,7 @@ Track company equipment that employees take to events: scan barcodes on a phone 
 | [GLOSSARY.md](GLOSSARY.md) | the domain words: Item, Trip, Check out, Verify, Return, Movement |
 | [docs/CODEMAP.md](docs/CODEMAP.md) | what each file does, every API route, how a request flows |
 | [docs/DATABASE.md](docs/DATABASE.md) | tables, primary/foreign keys, relationships, diagram |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | deploy step by step: **A.** AWS (RDS + S3 + Amplify), **B.** Docker on any server |
 
 ## Run locally
 

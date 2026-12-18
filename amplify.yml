@@ -1,0 +1,22 @@
+# AWS Amplify Hosting build (see docs/DEPLOY.md). Node 22 is set in the console: Build settings > Live package updates.
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - node --version
+        - npm ci
+    build:
+      commands:
+        # Server code only sees Amplify environment variables that are written to .env.production at build time.
+        - 'test -n "$DATABASE_URL" -a -n "$AUTH_SECRET" || { echo "Set DATABASE_URL and AUTH_SECRET in Amplify > Hosting > Environment variables"; exit 1; }'
+        - env | grep -E '^(DATABASE_URL|DATABASE_SSL|AUTH_SECRET|S3_BUCKET|S3_REGION)=' >> .env.production
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*

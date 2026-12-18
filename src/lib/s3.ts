@@ -2,7 +2,8 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const bucket = process.env.S3_BUCKET;
-const s3 = new S3Client({ region: process.env.AWS_REGION ?? "ap-southeast-1" });
+// S3_REGION first: Amplify forbids setting AWS_* variables, so AWS_REGION is only whatever the runtime provides
+const s3 = new S3Client({ region: process.env.S3_REGION ?? process.env.AWS_REGION ?? "ap-southeast-1" });
 
 export const s3Enabled = () => !!bucket;
 

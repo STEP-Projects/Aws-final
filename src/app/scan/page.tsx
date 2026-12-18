@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { api, logout, useMe } from "@/lib/api";
 import Scanner from "@/components/Scanner";
 import type { Item } from "@/lib/items";
-import type { OpenTrip, ReturnResult } from "@/lib/trips";
-import type { CheckOutRejection, CheckOutResponse } from "@/app/api/checkout/route";
+import type { CheckOutRejection, CheckOutResponse, OpenTripsResponse } from "@/app/api/checkout/route";
+import type { ReturnResponse } from "@/app/api/checkin/route";
 import type { VerifyResponse } from "@/app/api/verify/route";
 
 type Mode = "out" | "verify" | "in";
@@ -18,7 +18,7 @@ export default function Scan() {
   const [mode, setMode] = useState<Mode>("out");
   const [list, setList] = useState<Item[]>([]); // checkout / return: scanned items with names
   const [codes, setCodes] = useState<string[]>([]); // verify: scanned barcodes
-  const [trips, setTrips] = useState<OpenTrip[]>([]);
+  const [trips, setTrips] = useState<OpenTripsResponse>([]);
   const [tripId, setTripId] = useState<number | null>(null);
   const [dest, setDest] = useState("");
   const [due, setDue] = useState("");
@@ -26,7 +26,7 @@ export default function Scan() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadTrips = () =>
-    api<OpenTrip[]>("/api/checkout").then((t) => { setTrips(t); setTripId((id) => (t.some((x) => x.id === id) ? id : t[0]?.id ?? null)); })
+    api<OpenTripsResponse>("/api/checkout").then((t) => { setTrips(t); setTripId((id) => (t.some((x) => x.id === id) ? id : t[0]?.id ?? null)); })
       .catch((e) => setMsg({ ok: false, text: `Could not load trips: ${e.message}. Check your connection and reload the page.` }));
   useEffect(() => { if (me) loadTrips(); }, [me]);
 
@@ -50,7 +50,7 @@ export default function Scan() {
         const r = await api<CheckOutResponse>("/api/checkout", { barcodes: list.map((i) => i.barcode), destination: dest, due_at: new Date(due).toISOString() });
         setMsg({ ok: true, text: `${r.count} items checked out to ${dest}` }); setList([]); loadTrips();
       } else if (mode === "in") {
-        const r = await api<ReturnResult>("/api/checkin", { barcodes: list.map((i) => i.barcode), condition: cond });
+        const r = await api<ReturnResponse>("/api/checkin", { barcodes: list.map((i) => i.barcode), condition: cond });
         setMsg({ ok: true, text: `${r.returned} items returned` }); setList([]); loadTrips();
       } else {
         const r = await api<VerifyResponse>("/api/verify", { trip_id: tripId, barcodes: codes });

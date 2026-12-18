@@ -27,6 +27,9 @@ Every route handler follows the same order: **guard → parse with zod → call 
 ```
 db/schema.sql              all tables (see docs/DATABASE.md)
 scripts/setup-db.mjs       create tables + demo users/categories/items
+scripts/set-password.mjs   change one user's password (no password screen yet)
+amplify.yml                AWS Amplify build (see docs/DEPLOY.md, part A)
+Dockerfile, docker-compose.yml, Caddyfile   Docker version: Postgres + app + HTTPS (docs/DEPLOY.md, part B)
 test/                      node:test integration tests on a real Postgres (npm test)
 public/sw.js               minimal service worker (installable PWA; caches nothing)
 public/icon-*.png          PWA icons
@@ -75,7 +78,9 @@ src/
 | `GET /api/history?barcode=` | inventory_manager, management | last 200 Movements, newest first | SQL in route |
 | `POST /api/upload` | inventory_manager | presigned S3 PUT URL for a photo (501 if `S3_BUCKET` is empty) | `putUrl` |
 
-Each route file **exports the type of its response** (for example `Dashboard` in `api/dashboard/route.ts`), and pages import it with `import type`. `api()` returns `unknown` unless you name the type, so renaming a field breaks `tsc` instead of the page.
+Every route whose response a page reads **exports that response's type** (for example `Dashboard` in `api/dashboard/route.ts`, `ReturnResponse` in `api/checkin/route.ts`; Item lists use `Item` from `src/lib/items.ts`), and pages import it with `import type`. `api()` returns `unknown` unless you name the type, so renaming a field breaks `tsc` instead of the page.
+
+Where a route builds its response from a lib function or an object literal, `satisfies` checks it. Where it returns raw SQL rows (categories, history), the type is put on the query (`pool.query<Category>`): that **declares** the shape but can't check it against the SQL, so keep the `SELECT` columns and the type in step by hand.
 
 ## Pages and who sees them
 
@@ -99,7 +104,7 @@ The bucket needs a CORS rule that allows `PUT` from the app's origin. Credential
 
 ## Environment variables
 
-See [`.env.example`](../.env.example): `DATABASE_URL`, `DATABASE_SSL` (`false` only for local Postgres), `AUTH_SECRET` (32+ random chars), `AWS_REGION`, `S3_BUCKET` (empty = no photo uploads). Tests use `TEST_DATABASE_URL`.
+See [`.env.example`](../.env.example): `DATABASE_URL`, `DATABASE_SSL` (`false` only for local Postgres), `AUTH_SECRET` (32+ random chars), `S3_REGION` (the bucket's region), `S3_BUCKET` (empty = no photo uploads). Tests use `TEST_DATABASE_URL`.
 
 ## Recipes
 
