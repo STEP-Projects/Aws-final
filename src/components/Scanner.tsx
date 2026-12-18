@@ -14,7 +14,8 @@ export default function Scanner({ onScan }: { onScan: (code: string) => void }) 
     const reader = new BrowserMultiFormatReader();
     let stop: (() => void) | undefined;
     let last = "", lastAt = 0, dead = false;
-    reader
+    // deferred: under Strict Mode the first mount's late stop() killed the remount's stream
+    const t = setTimeout(() => reader
       .decodeFromConstraints({ video: { facingMode: "environment" } }, video.current!, (res) => {
         if (!res) return;
         const code = res.getText(), now = Date.now();
@@ -24,8 +25,8 @@ export default function Scanner({ onScan }: { onScan: (code: string) => void }) 
         cb.current(code);
       })
       .then((c) => (dead ? c.stop() : (stop = () => c.stop())))
-      .catch(() => setErr("Camera unavailable. Allow camera access (needs HTTPS) or type the barcode below."));
-    return () => { dead = true; stop?.(); };
+      .catch(() => setErr("Camera unavailable. Allow camera access (needs HTTPS) or type the barcode below.")), 0);
+    return () => { clearTimeout(t); dead = true; stop?.(); };
   }, []);
 
   return (
