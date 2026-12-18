@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, logout, useMe, type Row } from "@/lib/api";
 
@@ -7,10 +7,12 @@ const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Table({ caption, rows, cols }: { caption: string; rows: Row[]; cols: [string, string, ((v: Row[string], r: Row) => React.ReactNode)?][] }) {
+  const id = useId();
   return (
-    <div className="overflow-x-auto bg-white rounded-lg">
+    // focusable region so keyboard users can scroll wide tables on phones
+    <div tabIndex={0} role="region" aria-labelledby={id} className="overflow-x-auto bg-white rounded-lg">
       <table className="w-full text-sm">
-        <caption className="sr-only">{caption}</caption>
+        <caption id={id} className="sr-only">{caption}</caption>
         <thead className="text-left text-slate-500"><tr>{cols.map(([k, h]) => <th key={k} scope="col" className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
         <tbody>
           {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-500" colSpan={cols.length}>Nothing here</td></tr>}
