@@ -42,10 +42,19 @@ Repo: https://github.com/STEP-Projects/Aws-final.git
 
 ## Status
 - [x] Repo scaffold, schema, auth, all REST endpoints (tested with curl against local Postgres)
-- [ ] UI: login, scanner (`/scan`), admin (`/admin`), label printing
-- [ ] PWA manifest, icons, service worker
+- [x] UI: login, scanner (`/scan`), admin (`/admin`), label printing
+- [x] PWA manifest, icons, minimal service worker
 - [ ] Deploy to Amplify, test on a real phone over HTTPS
 - [ ] Demo script and slides
+
+## Branches waiting to be merged into main (open a PR for each on GitHub)
+- `fix/admin-stale-data`: admin tabs reload on click, plus a Refresh button
+- `fix/scanner-strict-mode`: camera was blank under `npm run dev` (React Strict Mode double mount)
+- Rule we agreed: fixes go on their own branch, one commit message per change saying what changed and what did not.
+
+## How it was tested
+- Full flow (login, check out, verify with a missing item, return, history, add items, labels, 403 on role limits) with a Playwright script against local Postgres, using Brave headless and a fake camera. The script is not in the repo.
+- Not tested: a real phone camera, iOS Safari, the Amplify build, RDS, S3 uploads.
 
 ## Known shortcuts
 - RDS TLS certificate is not pinned (`rejectUnauthorized:false` in `src/lib/db.ts`). Fine for the demo.
