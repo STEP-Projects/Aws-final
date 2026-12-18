@@ -64,7 +64,7 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 2. **Test on real phones** (Android Chrome and iPhone Safari) on the Amplify URL: install to home screen, scan a printed label, run the full flow. **Done when:** every step works on both, or each problem is written up as an issue.
 3. **Demo script + slides** for Dec 21: 5 minutes, show the problem, the scan flow on a phone, the dashboard catching a missing Item, the AWS architecture. **Done when:** rehearsed once within 5 minutes.
 4. **CI**: GitHub Actions workflow running `npx tsc --noEmit`, `npx eslint src test`, `npm run build` and `npm test` (with a `postgres` service container and `TEST_DATABASE_URL=.../assets_test`) on every PR. **Done when:** a PR shows a green check.
-5. **Pin the RDS TLS certificate**: `src/lib/db.ts` uses `rejectUnauthorized: false`. Load the AWS RDS CA bundle instead. **Done when:** the app connects to RDS with `rejectUnauthorized: true`.
+5. **Pin the RDS TLS certificate**: `src/lib/db.ts` uses `rejectUnauthorized: false`, so someone in the network path could pose as the database (the Dec 19 security check left this open: it needs testing against the real RDS). Load the AWS RDS CA bundle instead. **Done when:** the app connects to RDS with `rejectUnauthorized: true`.
 6. **User management**: there is no screen to add or remove users or change a password; users only come from `scripts/setup-db.mjs`. Add an admin-only Users tab + `POST /api/users`. **Done when:** an admin can add an employee who can then sign in.
 7. ~~**Login rate limiting**~~ Done: more than 5 attempts per email or 50 per IP in 15 minutes get `429` (`src/lib/login-limit.ts`, table `login_attempts`). An existing database needs `scripts/setup-db.mjs` run once more.
 8. **Write-off for lost Items**: a Missing Item that never comes back keeps its Trip open forever. Needs a decision first (new status `lost`? who may do it?), then a change in `src/lib/trips.ts` + `GLOSSARY.md` + `docs/DATABASE.md` + tests.
@@ -96,3 +96,4 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 
 ## History
 - Dec 19, 2026: `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode` merged (no PRs, `gh` wasn't set up yet); PR #1 (UI pass) and PR #2 (Trip lifecycle module, `findItems`, typed responses, tests, GLOSSARY) merged.
+- Dec 19, 2026: security quick check (15 checks, `security` skill): sign-in attempts limited, timing of unknown emails hidden, browser security headers and `no-store` on API answers, photo keys restricted; `npm audit` clean. Still open: RDS certificate (task 5). The report (`LOCKDOWN_REPORT.md`) stays out of git; ask the person who ran it.
