@@ -1,14 +1,13 @@
 import { z } from "zod";
 import { pool } from "@/lib/db";
 import { guard } from "@/lib/auth";
-import { ITEM_SELECT, withPhotos } from "@/lib/items";
+import { findItems } from "@/lib/items";
 
 export async function GET(req: Request) {
   const s = await guard();
   if (s instanceof Response) return s;
-  const status = new URL(req.url).searchParams.get("status");
-  const { rows } = await pool.query(`${ITEM_SELECT} WHERE ($1::text IS NULL OR i.status = $1) ORDER BY i.id DESC`, [status]);
-  return Response.json(await withPhotos(rows));
+  const status = new URL(req.url).searchParams.get("status") ?? undefined;
+  return Response.json(await findItems({ status }));
 }
 
 const Body = z.object({
