@@ -75,7 +75,9 @@ src/
 | `GET /api/history?barcode=` | inventory_manager, management | last 200 Movements, newest first | SQL in route |
 | `POST /api/upload` | inventory_manager | presigned S3 PUT URL for a photo (501 if `S3_BUCKET` is empty) | `putUrl` |
 
-Each route file **exports the type of its response** (for example `Dashboard` in `api/dashboard/route.ts`), and pages import it with `import type`. `api()` returns `unknown` unless you name the type, so renaming a field breaks `tsc` instead of the page.
+Every route whose response a page reads **exports that response's type** (for example `Dashboard` in `api/dashboard/route.ts`, `ReturnResponse` in `api/checkin/route.ts`; Item lists use `Item` from `src/lib/items.ts`), and pages import it with `import type`. `api()` returns `unknown` unless you name the type, so renaming a field breaks `tsc` instead of the page.
+
+Where a route builds its response from a lib function or an object literal, `satisfies` checks it. Where it returns raw SQL rows (categories, history), the type is put on the query (`pool.query<Category>`): that **declares** the shape but can't check it against the SQL, so keep the `SELECT` columns and the type in step by hand.
 
 ## Pages and who sees them
 
