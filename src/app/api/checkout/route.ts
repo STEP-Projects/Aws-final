@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { guard } from "@/lib/auth";
-import { checkOut, openTrips } from "@/lib/trips";
+import { checkOut, openTrips, type CheckOutResult } from "@/lib/trips";
+
+export type CheckOutResponse = Omit<Extract<CheckOutResult, { ok: true }>, "ok">;
+export type CheckOutRejection = Omit<Extract<CheckOutResult, { ok: false }>, "ok"> & { error: string };
 
 // Open trips of the signed-in employee, with the items still out (used by the verify screen).
 export async function GET() {
@@ -20,7 +23,8 @@ export async function POST(req: Request) {
   if (s instanceof Response) return s;
   const p = Body.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "Items, destination and due date required" }, { status: 400 });
-  const { ok, ...res } = await checkOut(s.id, p.data);
-  if (!ok) return Response.json({ error: "Some items cannot be checked out", ...res }, { status: 409 });
-  return Response.json(res, { status: 201 });
+  const r = await checkOut(s.id, p.data);
+  if (!r.ok)
+    return Response.json({ error: "Some items cannot be checked out", unknown: r.unknown, unavailable: r.unavailable } satisfies CheckOutRejection, { status: 409 });
+  return Response.json({ trip_id: r.trip_id, count: r.count } satisfies CheckOutResponse, { status: 201 });
 }

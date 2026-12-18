@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { api, type Me } from "@/lib/api";
 
 export default function Login() {
   const router = useRouter();
@@ -13,7 +13,7 @@ export default function Login() {
     e.preventDefault();
     setErr("");
     try {
-      const me = await api("/api/auth/login", { email, password });
+      const me = await api<Me>("/api/auth/login", { email, password });
       router.replace(me.role === "employee" ? "/scan" : "/admin");
     } catch (e) {
       setErr((e as Error).message);

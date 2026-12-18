@@ -1,6 +1,12 @@
 import { pool } from "@/lib/db";
 import { guard } from "@/lib/auth";
 
+// at is an ISO string once serialised
+export type HistoryEntry = {
+  id: number; type: "checkout" | "verified" | "missing" | "checkin"; at: string; location: string | null;
+  condition: string | null; notes: string | null; barcode: string; item: string; employee: string;
+};
+
 export async function GET(req: Request) {
   const s = await guard("inventory_manager", "management");
   if (s instanceof Response) return s;
