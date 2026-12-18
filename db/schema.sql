@@ -46,3 +46,12 @@ CREATE TABLE IF NOT EXISTS movements (
   at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS movements_at ON movements (at DESC);
+-- recent sign-in attempts, to slow down password guessing (src/lib/login-limit.ts); not linked to users on purpose
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id BIGSERIAL PRIMARY KEY,
+  email TEXT NOT NULL,
+  ip TEXT,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_attempts_email_at ON login_attempts (email, at);
+CREATE INDEX IF NOT EXISTS login_attempts_ip_at ON login_attempts (ip, at);

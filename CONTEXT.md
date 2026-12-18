@@ -46,7 +46,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [x] Schema, auth, all REST endpoints
 - [x] UI: login, scanner (`/scan`), admin (`/admin`), label printing; reviewed at 375/1280 px, 44 px touch targets, keyboard-scrollable tables
 - [x] PWA manifest, icons, minimal service worker
-- [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 10 integration tests (`npm test`)
+- [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 15 integration tests (`npm test`)
 - [x] Everything above merged to `main` (PR #1 UI pass, PR #2 refactor + tests)
 - [ ] AWS: RDS, S3, Amplify (task 1 below)
 - [ ] Tested on a real phone over HTTPS
@@ -66,7 +66,7 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 4. **CI**: GitHub Actions workflow running `npx tsc --noEmit`, `npx eslint src test`, `npm run build` and `npm test` (with a `postgres` service container and `TEST_DATABASE_URL=.../assets_test`) on every PR. **Done when:** a PR shows a green check.
 5. **Pin the RDS TLS certificate**: `src/lib/db.ts` uses `rejectUnauthorized: false`. Load the AWS RDS CA bundle instead. **Done when:** the app connects to RDS with `rejectUnauthorized: true`.
 6. **User management**: there is no screen to add or remove users or change a password; users only come from `scripts/setup-db.mjs`. Add an admin-only Users tab + `POST /api/users`. **Done when:** an admin can add an employee who can then sign in.
-7. **Login rate limiting**: `POST /api/auth/login` has no limit on attempts. **Done when:** repeated wrong passwords get slowed down or blocked for a while.
+7. ~~**Login rate limiting**~~ Done: more than 5 attempts per email or 50 per IP in 15 minutes get `429` (`src/lib/login-limit.ts`, table `login_attempts`). An existing database needs `scripts/setup-db.mjs` run once more.
 8. **Write-off for lost Items**: a Missing Item that never comes back keeps its Trip open forever. Needs a decision first (new status `lost`? who may do it?), then a change in `src/lib/trips.ts` + `GLOSSARY.md` + `docs/DATABASE.md` + tests.
 9. **Edit or retire Items**: no way to fix a typo in an Item name or take a broken Item out of use.
 10. **Small things**: admin tab in the URL (`?tab=`) so reload/back keeps it; history shows only the last 200 Movements (no paging); delete template leftovers in `public/` (`file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg`); delete the merged remote branches `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode`.
@@ -83,7 +83,7 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 - **Don't re-debate the decisions above**; if one really must change, say why in the PR.
 
 ## How it was tested
-- `npm test`: 10 integration tests on real Postgres: Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
+- `npm test`: 15 integration tests on real Postgres: login limit (per email, per IP, parallel attempts, window, reset), Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
 - End to end in a browser (Playwright + Brave headless, fake camera) against the production build: login, check out, unknown and already-out scans, 409 body, 403 for employees on the dashboard, Verify with a Missing Item, dashboard counts, history, Return of a Missing Item as damaged, Trip closing. That script isn't in the repo (it would need `playwright-core` as a dev dependency).
 - UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation: dark-mode phones showed white-on-white text (fixed by going light only), admin scrolled sideways on phones, low contrast, small touch targets; all fixed in PR #1.
 - **Not tested yet:** a real phone camera, iOS Safari, the Amplify build, RDS, S3 uploads.

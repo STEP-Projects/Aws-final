@@ -37,6 +37,7 @@ src/
   lib/                     server-side logic and shared helpers
     db.ts                  pg Pool (one per process) + tx() transaction helper
     auth.ts                JWT session cookie (jose), getSession(), guard(...roles)
+    login-limit.ts         limits sign-in attempts per email and IP (table login_attempts)
     trips.ts               Trip lifecycle: openTrips, checkOut, verify, returnItems
     items.ts               findItems({ barcode?, status? }) + the Item type
     s3.ts                  presigned PUT (upload) and GET (view) URLs for item photos
@@ -62,7 +63,7 @@ src/
 
 | Method & path | Who | What it does | Code it calls |
 |---|---|---|---|
-| `POST /api/auth/login` | anyone | check email + bcrypt password, set the `session` cookie (12 h) | `setSession` |
+| `POST /api/auth/login` | anyone | check email + bcrypt password, set the `session` cookie (12 h); `429` after 5 tries per email (50 per IP) in 15 min | `allowAttempt`, `setSession` |
 | `POST /api/auth/logout` | anyone | delete the cookie | |
 | `GET /api/me` | signed in | who am I (`{ id, name, role }`) | `guard` |
 | `GET /api/items?status=` | signed in | all Items, newest first, with holder, overdue, photo URL | `findItems` |
