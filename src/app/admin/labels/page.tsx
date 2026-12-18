@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
 import { api, useMe } from "@/lib/api";
+import type { Item } from "@/lib/items";
 
 function Label({ code, name }: { code: string; name: string }) {
   const svg = useRef<SVGSVGElement>(null);
@@ -16,8 +17,8 @@ function Label({ code, name }: { code: string; name: string }) {
 
 export default function Labels() {
   const me = useMe();
-  const [items, setItems] = useState<{ barcode: string; name: string }[]>([]);
-  useEffect(() => { if (me) api("/api/items").then(setItems); }, [me]);
+  const [items, setItems] = useState<Item[]>([]);
+  useEffect(() => { if (me) api<Item[]>("/api/items").then(setItems); }, [me]);
   return (
     <main className="p-4">
       <button onClick={() => window.print()} className="print:hidden mb-4 px-4 py-2 rounded bg-slate-800 text-white">Print</button>

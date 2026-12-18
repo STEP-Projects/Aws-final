@@ -2,6 +2,8 @@ import { z } from "zod";
 import { pool } from "@/lib/db";
 import { guard } from "@/lib/auth";
 
+export type Category = { id: number; name: string; items: number };
+
 export async function GET() {
   const s = await guard();
   if (s instanceof Response) return s;

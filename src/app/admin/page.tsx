@@ -1,12 +1,20 @@
 "use client";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, logout, useMe, type Row } from "@/lib/api";
+import { api, logout, useMe } from "@/lib/api";
+import type { Item } from "@/lib/items";
+import type { Dashboard } from "@/app/api/dashboard/route";
+import type { Category } from "@/app/api/categories/route";
+import type { HistoryEntry } from "@/app/api/history/route";
+import type { UploadResponse } from "@/app/api/upload/route";
 
 const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function Table({ caption, rows, cols }: { caption: string; rows: Row[]; cols: [string, string, ((v: Row[string], r: Row) => React.ReactNode)?][] }) {
+// [field, header, optional render]; the field must exist on the row type, so a renamed field fails tsc
+type Col<R> = [keyof R & string, string, ((r: R) => React.ReactNode)?];
+
+function Table<R>({ caption, rows, cols }: { caption: string; rows: R[]; cols: Col<R>[] }) {
   const id = useId();
   return (
     // focusable region so keyboard users can scroll wide tables on phones
@@ -17,7 +25,7 @@ function Table({ caption, rows, cols }: { caption: string; rows: Row[]; cols: [s
         <tbody>
           {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-500" colSpan={cols.length}>Nothing here</td></tr>}
           {rows.map((r, i) => (
-            <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className={`px-3 py-2 ${k === "barcode" ? "font-mono whitespace-nowrap" : ""}`}>{f ? f(r[k], r) : r[k] ?? "-"}</td>)}</tr>
+            <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className={`px-3 py-2 ${k === "barcode" ? "font-mono whitespace-nowrap" : ""}`}>{f ? f(r) : ((r[k] as React.ReactNode) ?? "-")}</td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -29,10 +37,10 @@ export default function Admin() {
   const me = useMe();
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Dashboard");
-  const [dash, setDash] = useState<Row | null>(null);
-  const [items, setItems] = useState<Row[]>([]);
-  const [cats, setCats] = useState<Row[]>([]);
-  const [hist, setHist] = useState<Row[]>([]);
+  const [dash, setDash] = useState<Dashboard | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [cats, setCats] = useState<Category[]>([]);
+  const [hist, setHist] = useState<HistoryEntry[]>([]);
   const [err, setErr] = useState("");
   const [name, setName] = useState("");
   const [cat, setCat] = useState("");
@@ -42,8 +50,8 @@ export default function Admin() {
 
   const load = useCallback(async () => {
     try {
-      const [d, i, c, h] = await Promise.all([api("/api/dashboard"), api("/api/items"), api("/api/categories"), api("/api/history")]);
-      setDash(d); setItems(i as unknown as Row[]); setCats(c as unknown as Row[]); setHist(h as unknown as Row[]); setErr("");
+      const [d, i, c, h] = await Promise.all([api<Dashboard>("/api/dashboard"), api<Item[]>("/api/items"), api<Category[]>("/api/categories"), api<HistoryEntry[]>("/api/history")]);
+      setDash(d); setItems(i); setCats(c); setHist(h); setErr("");
     } catch (e) { setErr((e as Error).message); }
   }, []);
   // fetch-on-mount: load() only sets state after the requests resolve
@@ -55,7 +63,7 @@ export default function Admin() {
     try {
       let photo_key: string | undefined;
       if (file) {
-        const { key, url } = await api("/api/upload", { contentType: file.type });
+        const { key, url } = await api<UploadResponse>("/api/upload", { contentType: file.type });
         const up = await fetch(url, { method: "PUT", headers: { "content-type": file.type }, body: file });
         if (!up.ok) throw new Error("Photo upload failed");
         photo_key = key;
@@ -91,7 +99,7 @@ export default function Admin() {
           <h2 className="font-medium text-red-700">Missing items</h2>
           <Table caption="Missing items" rows={dash.missing_items} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Last holder"], ["destination", "Event"]]} />
           <h2 className="font-medium">Currently out ({dash.out.length}, {dash.overdue.length} overdue)</h2>
-          <Table caption="Items currently out" rows={dash.out} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Holder"], ["destination", "Destination"], ["due_at", "Due", (v, r) => <span className={r.overdue ? "text-red-700 font-medium" : ""}>{fmt(v)}{r.overdue && " (overdue)"}</span>]]} />
+          <Table caption="Items currently out" rows={dash.out} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Holder"], ["destination", "Destination"], ["due_at", "Due", (r) => <span className={r.overdue ? "text-red-700 font-medium" : ""}>{fmt(r.due_at!)}{r.overdue && " (overdue)"}</span>]]} />
         </div>
       )}
 
@@ -110,10 +118,10 @@ export default function Admin() {
           )}
           <div className="flex justify-end"><a href="/admin/labels" target="_blank" className="text-sm underline">Print barcode labels</a></div>
           <Table caption="All items" rows={items} cols={[
-            ["photo_url", "Photo", (v) => (v ? // eslint-disable-next-line @next/next/no-img-element
-<img src={v} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
+            ["photo_url", "Photo", (r) => (r.photo_url ? // eslint-disable-next-line @next/next/no-img-element
+<img src={r.photo_url} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
             ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],
-            ["status", "Status", (v) => <span className={v === "missing" ? "text-red-700" : v === "checked_out" ? "text-blue-700" : "text-green-700"}>{v.replace("_", " ")}</span>],
+            ["status", "Status", (r) => <span className={r.status === "missing" ? "text-red-700" : r.status === "checked_out" ? "text-blue-700" : "text-green-700"}>{r.status.replace("_", " ")}</span>],
             ["condition", "Condition"], ["holder", "Holder"],
           ]} />
         </div>
@@ -126,7 +134,7 @@ export default function Admin() {
         </div>
       )}
 
-      {tab === "History" && <Table caption="Movement history" rows={hist} cols={[["at", "When", fmt], ["type", "Action"], ["item", "Item"], ["barcode", "Barcode"], ["employee", "Employee"], ["location", "Location"], ["condition", "Condition"]]} />}
+      {tab === "History" && <Table caption="Movement history" rows={hist} cols={[["at", "When", (r) => fmt(r.at)], ["type", "Action"], ["item", "Item"], ["barcode", "Barcode"], ["employee", "Employee"], ["location", "Location"], ["condition", "Condition"]]} />}
     </main>
   );
 }

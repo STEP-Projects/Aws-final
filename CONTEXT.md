@@ -12,7 +12,7 @@ Repo: https://github.com/STEP-Projects/Aws-final.git
 - Barcodes: each physical unit gets its own `AST-000123`, Code128, scanned with `@zxing/browser`, drawn with `jsbarcode`.
 - **Next.js 16 differs from older versions.** Read `node_modules/next/dist/docs/` before using a Next API (e.g. `params` and `cookies()` are async).
 
-## Domain model (db/schema.sql)
+## Domain model (db/schema.sql, terms in GLOSSARY.md)
 - users (role: employee | inventory_manager | admin | management), categories, items (status: available | checked_out | missing; condition: good | damaged)
 - trips = one employee takes a set of items to one destination, with a due date; trip_items = the items in it
 - movements = append-only audit log (checkout, verified, missing, checkin) with who, when, where, condition
@@ -32,7 +32,8 @@ Repo: https://github.com/STEP-Projects/Aws-final.git
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill it in (local Postgres: `DATABASE_SSL=false`).
 3. `node --env-file=.env.local scripts/setup-db.mjs` (creates tables, demo users, demo items)
-4. `npm run dev`. Demo logins: employee@demo.com, manager@demo.com, admin@demo.com, management@demo.com. Password: `password123`
+4. `npm run dev`.
+5. Tests: create an empty database whose name ends in `_test`, then `TEST_DATABASE_URL=postgres://postgres@localhost:5432/assets_test npm test` (wipes and reseeds it per test; refuses any other name). Demo logins: employee@demo.com, manager@demo.com, admin@demo.com, management@demo.com. Password: `password123`
 
 ## AWS setup (not done yet unless ticked below)
 - [ ] RDS PostgreSQL instance, security group open to Amplify, run `scripts/setup-db.mjs` against it
@@ -49,14 +50,16 @@ Repo: https://github.com/STEP-Projects/Aws-final.git
 
 ## Merged branches
 - `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode` merged into main with `--no-ff` on Dec 19, 2026 (no GitHub PRs: `gh` was not logged in; pushed over SSH). Build, tsc and eslint pass after the merge.
-- `fix/ui-unslop` (not merged yet): UI pass. Dark-mode devices got unreadable white-on-white, admin scrolled sideways at 375px, low-contrast barcodes, emoji-only verify state, tiny remove button, failed trip load shown as 'No open trips'. App is now light only. Report in `.unslop-anything/visits/`.
+- `fix/ui-unslop` = PR #1 (open): UI pass. Dark-mode devices got unreadable white-on-white, admin scrolled sideways at 375px, low-contrast barcodes, emoji-only verify state, tiny remove button, failed trip load shown as 'No open trips'. App is now light only. Report in `.unslop-anything/visits/`.
+- `refactor/deep-modules` = PR #2 (open, stacked on PR #1, merge #1 first): `src/lib/trips.ts` owns Check out / Verify / Return (every status change + its Movement, one transaction); `src/lib/items.ts` `findItems()` is the only Item query; route handlers export response types that pages import, `api()` returns unknown unless typed. Response bodies unchanged.
 - Rule we agreed: fixes go on their own branch, one commit message per change saying what changed and what did not.
 
 ## How it was tested
-- Full flow (login, check out, verify with a missing item, return, history, add items, labels, 403 on role limits) with a Playwright script against local Postgres, using Brave headless and a fake camera. The script is not in the repo.
+- `npm test`: 9 node:test integration tests on real Postgres for the Trip lifecycle (incl. two concurrent check outs of one Item) and `findItems`.
+- Full flow (login, check out, unknown/already-out scans, 409 body, 403, verify with a missing item, dashboard overdue/missing, history, return of a missing item as damaged, trip closing) with a Playwright script against local Postgres, Brave headless, fake camera. The script is not in the repo (it would need playwright-core as a dev dependency).
 - Not tested: a real phone camera, iOS Safari, the Amplify build, RDS, S3 uploads.
 
 ## Known shortcuts
 - RDS TLS certificate is not pinned (`rejectUnauthorized:false` in `src/lib/db.ts`). Fine for the demo.
 - No offline queue: scanning needs a connection.
-- No tests beyond manual curl flow.
+- No unit tests for the UI; no CI running `npm test` yet.
