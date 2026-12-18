@@ -50,6 +50,7 @@ Repo: https://github.com/STEP-Projects/Aws-final.git
 ## Branches waiting to be merged into main (open a PR for each on GitHub)
 - `fix/admin-stale-data`: admin tabs reload on click, plus a Refresh button
 - `fix/scanner-strict-mode`: camera was blank under `npm run dev` (React Strict Mode double mount)
+- `fix/a11y-forms`: labels, autocomplete, table captions, role=alert (stacked on `fix/admin-stale-data`, so merge that first)
 - Rule we agreed: fixes go on their own branch, one commit message per change saying what changed and what did not.
 
 ## How it was tested
