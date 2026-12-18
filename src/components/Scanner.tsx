@@ -30,14 +30,15 @@ export default function Scanner({ onScan }: { onScan: (code: string) => void }) 
 
   return (
     <div className="space-y-2">
-      <video ref={video} muted playsInline className="w-full aspect-video rounded-lg bg-black object-cover" />
+      <video ref={video} muted playsInline aria-label="Camera preview for barcode scanning" className="w-full aspect-video rounded-lg bg-black object-cover" />
       {err && <p className="text-sm text-amber-700">{err}</p>}
       <form
         onSubmit={(e) => { e.preventDefault(); if (typed.trim()) cb.current(typed.trim().toUpperCase()); setTyped(""); }}
         className="flex gap-2"
       >
-        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type barcode e.g. AST-000001" className="flex-1 border rounded px-3 py-2" />
-        <button className="px-4 rounded bg-slate-800 text-white">Add</button>
+        <label htmlFor="barcode" className="sr-only">Barcode</label>
+        <input id="barcode" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type barcode e.g. AST-000001" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done" className="flex-1 border rounded px-3 py-2" />
+        <button type="submit" className="px-4 rounded bg-slate-800 text-white">Add</button>
       </form>
     </div>
   );
