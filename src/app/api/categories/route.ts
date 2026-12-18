@@ -1,0 +1,26 @@
+import { z } from "zod";
+import { pool } from "@/lib/db";
+import { guard } from "@/lib/auth";
+
+export async function GET() {
+  const s = await guard();
+  if (s instanceof Response) return s;
+  const { rows } = await pool.query(
+    `SELECT c.id, c.name, count(i.id)::int AS items FROM categories c
+     LEFT JOIN items i ON i.category_id = c.id GROUP BY c.id ORDER BY c.name`,
+  );
+  return Response.json(rows);
+}
+
+export async function POST(req: Request) {
+  const s = await guard("inventory_manager");
+  if (s instanceof Response) return s;
+  const p = z.object({ name: z.string().trim().min(1).max(60) }).safeParse(await req.json().catch(() => null));
+  if (!p.success) return Response.json({ error: "Name required" }, { status: 400 });
+  const { rows } = await pool.query(
+    "INSERT INTO categories (name) VALUES ($1) ON CONFLICT (name) DO NOTHING RETURNING id, name",
+    [p.data.name],
+  );
+  if (!rows[0]) return Response.json({ error: "Category already exists" }, { status: 409 });
+  return Response.json(rows[0], { status: 201 });
+}
