@@ -1,21 +1,23 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, logout, useMe, type Row } from "@/lib/api";
 
 const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
-const fmt = (d: string) => new Date(d).toLocaleString();
+const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Table({ caption, rows, cols }: { caption: string; rows: Row[]; cols: [string, string, ((v: Row[string], r: Row) => React.ReactNode)?][] }) {
+  const id = useId();
   return (
-    <div className="overflow-x-auto bg-white rounded-lg">
+    // focusable region so keyboard users can scroll wide tables on phones
+    <div tabIndex={0} role="region" aria-labelledby={id} className="overflow-x-auto bg-white rounded-lg">
       <table className="w-full text-sm">
-        <caption className="sr-only">{caption}</caption>
+        <caption id={id} className="sr-only">{caption}</caption>
         <thead className="text-left text-slate-500"><tr>{cols.map(([k, h]) => <th key={k} scope="col" className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-400" colSpan={cols.length}>Nothing here</td></tr>}
+          {rows.length === 0 && <tr><td className="px-3 py-3 text-slate-500" colSpan={cols.length}>Nothing here</td></tr>}
           {rows.map((r, i) => (
-            <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className="px-3 py-2">{f ? f(r[k], r) : r[k] ?? "-"}</td>)}</tr>
+            <tr key={i} className="border-t">{cols.map(([k, , f]) => <td key={k} className={`px-3 py-2 ${k === "barcode" ? "font-mono whitespace-nowrap" : ""}`}>{f ? f(r[k], r) : r[k] ?? "-"}</td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -72,10 +74,10 @@ export default function Admin() {
     <main className="max-w-5xl mx-auto p-4 space-y-4">
       <header className="flex justify-between items-center">
         <h1 className="text-lg font-semibold">Asset Tracker <span className="text-sm font-normal text-slate-500">· {me?.name} ({me?.role.replace("_", " ")})</span></h1>
-        <span className="flex gap-3"><button onClick={load} className="text-sm text-slate-500 underline">Refresh</button><button onClick={() => logout(router)} className="text-sm text-slate-500 underline">Sign out</button></span>
+        <span className="flex shrink-0 gap-3"><button onClick={load} className="py-2 text-sm text-slate-600 underline">Refresh</button><button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button></span>
       </header>
-      <nav aria-label="Admin sections" className="flex gap-1 bg-slate-200 p-1 rounded-lg w-fit">
-        {TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); load(); }} className={`px-4 py-1.5 rounded-md text-sm ${tab === t ? "bg-white shadow font-medium" : ""}`}>{t}</button>)}
+      <nav aria-label="Admin sections" className="flex gap-1 bg-slate-200 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
+        {TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); load(); }} className={`px-2 sm:px-4 py-1.5 rounded-md text-sm ${tab === t ? "bg-white shadow font-medium" : ""}`}>{t}</button>)}
       </nav>
       {err && <p role="alert" className="p-3 rounded bg-red-100 text-red-800 text-sm">{err}</p>}
 
@@ -108,7 +110,7 @@ export default function Admin() {
           )}
           <div className="flex justify-end"><a href="/admin/labels" target="_blank" className="text-sm underline">Print barcode labels</a></div>
           <Table caption="All items" rows={items} cols={[
-            ["photo_url", "", (v) => (v ? // eslint-disable-next-line @next/next/no-img-element
+            ["photo_url", "Photo", (v) => (v ? // eslint-disable-next-line @next/next/no-img-element
 <img src={v} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
             ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],
             ["status", "Status", (v) => <span className={v === "missing" ? "text-red-700" : v === "checked_out" ? "text-blue-700" : "text-green-700"}>{v.replace("_", " ")}</span>],

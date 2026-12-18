@@ -24,7 +24,8 @@ export default function Scan() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadTrips = () =>
-    api<Trip[]>("/api/checkout").then((t) => { setTrips(t); setTripId((id) => (t.some((x) => x.id === id) ? id : t[0]?.id ?? null)); });
+    api<Trip[]>("/api/checkout").then((t) => { setTrips(t); setTripId((id) => (t.some((x) => x.id === id) ? id : t[0]?.id ?? null)); })
+      .catch((e) => setMsg({ ok: false, text: `Could not load trips: ${e.message}. Check your connection and reload the page.` }));
   useEffect(() => { if (me) loadTrips(); }, [me]);
 
   function reset(m: Mode) { setMode(m); setList([]); setCodes([]); setMsg(null); }
@@ -69,7 +70,7 @@ export default function Scan() {
     <main className="max-w-md mx-auto p-4 space-y-3">
       <header className="flex justify-between items-center">
         <h1 className="font-semibold">Hi {me?.name ?? "…"}</h1>
-        <button onClick={() => logout(router)} className="text-sm text-slate-500 underline">Sign out</button>
+        <button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button>
       </header>
       <nav aria-label="Scan mode" className="grid grid-cols-3 gap-1 bg-slate-200 p-1 rounded-lg">
         {TABS.map(([m, label]) => (
@@ -93,18 +94,18 @@ export default function Scan() {
         <ul className="bg-white rounded-lg divide-y">
           {trip?.items.map((i) => (
             <li key={i.barcode} className="flex justify-between px-3 py-2">
-              <span>{i.name} <span className="text-slate-400 text-xs">{i.barcode}</span></span>
-              <span>{codes.includes(i.barcode) ? "✅" : "⬜"}</span>
+              <span>{i.name} <span className="font-mono whitespace-nowrap text-slate-500 text-xs">{i.barcode}</span></span>
+              {codes.includes(i.barcode) ? <span className="font-medium text-green-800">✓ Scanned</span> : <span className="text-slate-500">Not yet</span>}
             </li>
           ))}
         </ul>
       ) : (
         <ul className="bg-white rounded-lg divide-y">
-          {list.length === 0 && <li className="px-3 py-2 text-slate-400">Scan items to add them</li>}
+          {list.length === 0 && <li className="px-3 py-2 text-slate-500">Scan items to add them</li>}
           {list.map((i) => (
             <li key={i.barcode} className="flex justify-between px-3 py-2">
-              <span>{i.name} <span className="text-slate-400 text-xs">{i.barcode}</span></span>
-              <button onClick={() => setList((l) => l.filter((x) => x.barcode !== i.barcode))} aria-label={`Remove ${i.barcode}`}>✕</button>
+              <span>{i.name} <span className="font-mono whitespace-nowrap text-slate-500 text-xs">{i.barcode}</span></span>
+              <button type="button" onClick={() => setList((l) => l.filter((x) => x.barcode !== i.barcode))} aria-label={`Remove ${i.barcode}`} className="-my-2 -mr-3 size-11 grid place-items-center text-slate-500">✕</button>
             </li>
           ))}
         </ul>

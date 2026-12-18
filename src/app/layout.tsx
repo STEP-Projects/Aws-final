@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   icons: { apple: "/apple-touch-icon.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#1e293b" };
+export const viewport: Viewport = { themeColor: "#1e293b", colorScheme: "light" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -28,7 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-100 text-slate-900">{children}<RegisterSW /></body>
+      <body className="min-h-full bg-slate-100 text-slate-900">{children}<RegisterSW /></body>
     </html>
   );
 }
