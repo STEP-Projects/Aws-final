@@ -99,7 +99,7 @@ The bucket needs a CORS rule that allows `PUT` from the app's origin. Credential
 
 ## Environment variables
 
-See [`.env.example`](../.env.example): `DATABASE_URL`, `DATABASE_SSL` (`false` only for local Postgres), `AUTH_SECRET` (32+ random chars), `AWS_REGION`, `S3_BUCKET` (empty = no photo uploads). Tests use `TEST_DATABASE_URL`.
+See [`.env.example`](../.env.example): `DATABASE_URL`, `DATABASE_SSL` (`false` only for local Postgres), `AUTH_SECRET` (32+ random chars), `S3_REGION` (the bucket's region), `S3_BUCKET` (empty = no photo uploads). Tests use `TEST_DATABASE_URL`.
 
 ## Recipes
 
