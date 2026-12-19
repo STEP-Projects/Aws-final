@@ -74,7 +74,7 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 7. ~~**Login rate limiting**~~ Done: more than 5 attempts per email or 50 per IP in 15 minutes get `429` (`src/lib/login-limit.ts`, table `login_attempts`). An existing database needs `scripts/setup-db.mjs` run once more.
 8. ~~**Write-off for lost Items**~~ Done: Dashboard → Missing items → "Write off (paid)" (`writeOff` in `src/lib/trips.ts`, `POST /api/writeoff`). An existing database needs `scripts/setup-db.mjs` run once more. Still open: no way to bring back a Lost Item that turns up.
 9. **Edit or retire Items**: no way to fix a typo in an Item name or take a broken Item out of use.
-10. **Small things**: admin tab in the URL (`?tab=`) so reload/back keeps it; history shows only the last 200 Trips (no paging); delete template leftovers in `public/` (`file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg`); delete the merged remote branches `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode`.
+10. **Small things**: admin tab in the URL (`?tab=`) so reload/back keeps it; history shows only the last 200 Trips (no paging); delete template leftovers in `public/` (`file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg`).
 
 ## Rules for people and AI tools working on this repo
 - **Never commit to `main`.** Make a branch (`fix/...`, `feat/...`, `docs/...`), open a PR.
@@ -117,4 +117,5 @@ Everything below was impossible to test without the AWS account or a phone. Tick
 
 ## History
 - Dec 19, 2026: `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode` merged (no PRs, `gh` wasn't set up yet); PR #1 (UI pass) and PR #2 (Trip lifecycle module, `findItems`, typed responses, tests, GLOSSARY) merged.
+- Dec 19, 2026: PR #6 merged (one open Trip and step flow, Stock tab, Write-off, Trip history, add Items with a photo per unit, label reprint, People tab, phone fixes); its branch and the old `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode` branches deleted.
 - Dec 19, 2026: security quick check (15 checks, `security` skill): sign-in attempts limited, timing of unknown emails hidden, browser security headers and `no-store` on API answers, photo keys restricted; `npm audit` clean. Still open: RDS certificate (task 5). The report (`LOCKDOWN_REPORT.md`) stays out of git; ask the person who ran it.
