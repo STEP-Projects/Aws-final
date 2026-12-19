@@ -136,9 +136,30 @@ export default function Scan() {
 
   return (
     <main className="max-w-md mx-auto p-4 pb-28 space-y-3">
-      <header className="flex justify-between items-center">
-        <h1 className="font-semibold">Hi {me?.name ?? "…"}</h1>
-        <button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button>
+      {/* sticky: the greeting, and what the open tab needs, stay in view while the list scrolls */}
+      <header className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-3 pb-2 bg-slate-100/95 backdrop-blur border-b border-slate-200 space-y-2">
+        <div className="flex justify-between items-center">
+          <h1 className="font-semibold">Hi {me?.name ?? "…"}</h1>
+          <button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button>
+        </div>
+        {tab === "scan" && step && (
+          <h2 className="text-lg font-semibold">
+            {step === "out" ? "Check out" : step === "add" ? "Add forgotten Items" : step === "verify" ? "Verify" : "Return"}
+            {trip && <span className="font-normal text-slate-600"> · {trip.destination}</span>}
+          </h2>
+        )}
+        {tab === "stock" && stock && (
+          <>
+            <label htmlFor="stock-search" className="sr-only">Search Items</label>
+            <input id="stock-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, barcode or who has it" autoComplete="off" className="w-full border rounded px-3 py-2 bg-white" />
+            <div role="group" aria-label="Category" className="flex gap-2 overflow-x-auto pb-1">
+            {["", ...cats].map((c) => (
+                <button key={c || "all"} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}
+                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm ${cat === c ? "bg-slate-800 text-white border-slate-800" : "bg-white"}`}>{c || "All"}</button>
+            ))}
+            </div>
+          </>
+        )}
       </header>
 
       {tab !== "history" && (tab === "stock" ? stock : trips) === null && !msg && <p className="text-slate-500">Loading…</p>}
@@ -146,10 +167,6 @@ export default function Scan() {
       {tab === "scan" && step && (
         <>
           <section className="space-y-1">
-            <h2 className="text-lg font-semibold">
-              {step === "out" ? "Check out" : step === "add" ? "Add forgotten Items" : step === "verify" ? "Verify" : "Return"}
-              {trip && <span className="font-normal text-slate-600"> · {trip.destination}</span>}
-            </h2>
             <p className="text-sm text-slate-600">
               {step === "out" ? "Scan the Items you are taking."
                 : step === "add" ? "Scan Items you forgot at Check out. They join this Trip."
@@ -207,14 +224,6 @@ export default function Scan() {
 
       {tab === "stock" && stock && (
         <>
-          <label htmlFor="stock-search" className="sr-only">Search Items</label>
-          <input id="stock-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, barcode or who has it" autoComplete="off" className="w-full border rounded px-3 py-2" />
-          <div role="group" aria-label="Category" className="flex gap-2 overflow-x-auto pb-1">
-            {["", ...cats].map((c) => (
-              <button key={c || "all"} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}
-                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm ${cat === c ? "bg-slate-800 text-white border-slate-800" : "bg-white"}`}>{c || "All"}</button>
-            ))}
-          </div>
           {byCat.size === 0 && <p className="text-slate-500">No Items match.</p>}
           {[...byCat].sort(([a], [b]) => a.localeCompare(b)).map(([c, kinds]) => (
             <section key={c} className="space-y-1">
@@ -266,6 +275,8 @@ export default function Scan() {
 
       {tab === "history" && <TripHistory />}
 
+      {/* sticky: the result of the last scan and the step's buttons stay above the bottom bar */}
+      <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 px-4 py-2 bg-slate-100/95 backdrop-blur space-y-2 empty:hidden">
       {msg && <p role="status" className={`p-3 rounded text-sm ${msg.ok ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{msg.text}</p>}
       {tab === "scan" && step && (
         <button type="button" disabled={!canSubmit || busy} onClick={submit} className="w-full py-3 rounded-lg bg-slate-800 text-white disabled:opacity-40">
@@ -280,6 +291,7 @@ export default function Scan() {
           </button>
         );
       })()}
+      </div>
 
       <nav aria-label="Sections" className="fixed bottom-0 inset-x-0 bg-white border-t pb-[env(safe-area-inset-bottom)]">
         <div className="max-w-md mx-auto grid grid-cols-4">
