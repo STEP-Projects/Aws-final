@@ -54,7 +54,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [ ] AWS: RDS, S3, Amplify (task 1 below; then the checklist in "Not checked yet")
 - [x] Scan screen as a step flow (Check out → Verify → Return) with a bottom bar Scan / Stock / My items / History and product photos (Stock: how many of each Item are free, who has the rest, by Category, with search; labels show photos; History (employees: their own Trips; admin History tab: everyone's): tap a Trip for what became of each Item, red = Missing/written off, yellow = damaged, green = all good; Return can report Items not brought back as Missing); one open Trip per employee (branch `feat/one-open-trip-scan-bar`)
 - [x] Add Item: type any Category (new ones are created), take one photo per unit, each unit gets its own barcode; "Print these labels" prints just the new ones
-- [ ] Tested on a real phone over HTTPS
+- [x] Tested on a real phone over HTTPS (Docker on the local network, Dec 19, 2026): scanning, the step flow and the screen no longer sliding sideways are OK. Still to do on the Amplify URL (task 2)
 - [ ] Demo script and slides
 
 ## Next tasks (in priority order)
@@ -105,6 +105,8 @@ Everything below was impossible to test without the AWS account or a phone. Tick
 - [ ] **Security headers survive Amplify.** *Check:* `curl -sI https://main.<id>.amplifyapp.com/login` shows `X-Frame-Options: DENY`, `Strict-Transport-Security` and `Content-Security-Policy: frame-ancestors 'none'`; `curl -sI .../api/me` shows `Cache-Control: no-store`.
 - [ ] **Real phones** (task 2): Android Chrome and iPhone Safari on the Amplify URL: install to home screen, the camera starts (the new `Permissions-Policy: camera=(self)` must not block it), scan a printed label, run Check out → Verify → Return.
 - [ ] **RDS certificate** (task 5): only after everything above works, pin the AWS RDS CA bundle in `src/lib/db.ts` and confirm the app still connects. Don't do this right before the demo: a mistake cuts the app off from its database.
+- [ ] **Sticky action bar on phones**: the bottom action bar (Check out / Verify / Return button) should sit right on top of the bottom menu at every width. The automatic check at 320-440 px could not find the bar, so it is unconfirmed. *Check:* on a phone, scroll a long Check out list; the button stays just above Scan / Stock / My items / History.
+- [ ] **Reactivating an account**: a deactivated account that is reactivated within 12 hours gets its old sign-in back (the session cookie lasts 12 h). *Check:* decide if that's acceptable; if not, add a `deactivated_at` column and reject sessions issued before it.
 - [ ] **Docker on a real server** (optional, DEPLOY.md B): a domain gets a real certificate; phones on a lab network accept the self-signed one and the camera starts.
 
 ## Known shortcuts
