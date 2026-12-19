@@ -2,6 +2,13 @@
 # Phones and browsers send no SNI when opened by IP; this picks the certificate for them.
 {
 	default_sni {$DEFAULT_SNI:localhost}
+	# a phone that opens http://<IP>:<HTTPS port> gets redirected instead of "Client sent an HTTP request to an HTTPS server"
+	servers {
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
 }
 {$SITE_ADDRESS} {
 	reverse_proxy app:3000
