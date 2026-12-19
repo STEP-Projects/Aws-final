@@ -90,7 +90,7 @@ Users are created only by `scripts/setup-db.mjs` today. There is no screen to ad
 | `barcode` | text | **UNIQUE**, always `'AST-' + id padded to 6 digits`, made in the same INSERT as the id |
 | `name` | text | two identical cameras are two rows with the same name |
 | `category_id` | int | **FK → categories.id** |
-| `status` | text | CHECK: `available`, `checked_out`, `missing` (default `available`) |
+| `status` | text | CHECK: `available`, `checked_out`, `missing`, `lost` (default `available`) |
 | `condition` | text | CHECK: `good`, `damaged` (default `good`), set at Return |
 | `photo_key` | text | S3 object key or null; the browser gets a signed URL, never the key's file |
 
@@ -109,7 +109,7 @@ Users are created only by `scripts/setup-db.mjs` today. There is no screen to ad
 |---|---|---|
 | `trip_id` | int | **PK part**, **FK → trips.id** |
 | `item_id` | int | **PK part**, **FK → items.id** |
-| `returned_at` | timestamptz | **null = still out**; set at Return |
+| `returned_at` | timestamptz | **null = still out**; set at Return or Write-off |
 
 Composite primary key `(trip_id, item_id)`: an Item appears once per Trip. Over time one Item is on many Trips (one row per Trip).
 
@@ -120,10 +120,10 @@ Composite primary key `(trip_id, item_id)`: an Item appears once per Trip. Over 
 | `item_id` | int | **FK → items.id** |
 | `user_id` | int | **FK → users.id**: who did it |
 | `trip_id` | int | **FK → trips.id**, nullable (every current type has a Trip) |
-| `type` | text | CHECK: `checkout`, `verified`, `missing`, `checkin` (`checkin` = Return) |
-| `location` | text | destination for checkout/verify, `'Office'` for Return |
+| `type` | text | CHECK: `checkout`, `verified`, `missing`, `checkin` (`checkin` = Return), `written_off` (notes = compensation paid) |
+| `location` | text | destination for checkout/verify, `'Office'` for Return and Write-off |
 | `condition` | text | only on `checkin` |
-| `notes` | text | optional, only on `checkin` |
+| `notes` | text | optional on `checkin`; on `written_off`, the compensation paid (required) |
 | `at` | timestamptz | default now(); index `movements_at` for newest-first history |
 
 Rows are only ever inserted, never updated or deleted.
@@ -151,12 +151,13 @@ Kept by [`src/lib/login-limit.ts`](../src/lib/login-limit.ts): each attempt is r
 
 These are kept by [`src/lib/trips.ts`](../src/lib/trips.ts), the only code that changes `items.status`, `trip_items` or `trips.closed_at`. Change them there, and only there, and run `npm test`.
 
-1. **Status matches trip_items.** `status = 'available'` ⇔ the item has no `trip_items` row with `returned_at IS NULL`. `checked_out` or `missing` ⇔ exactly one such row.
+1. **Status matches trip_items.** `status = 'available'` or `'lost'` ⇔ the item has no `trip_items` row with `returned_at IS NULL`. `checked_out` or `missing` ⇔ exactly one such row.
 2. **Only Available items can be checked out**, and Check out is all or nothing: one unknown or unavailable barcode rejects the whole Trip. Rows are locked with `SELECT ... FOR UPDATE`, so two people can't take the same Item (there's a test for this).
 2a. **One open Trip per employee.** Check out is refused while the user has a trip with `closed_at IS NULL`; the user's row is locked (`SELECT ... FROM users FOR UPDATE`) so two Check outs at once can't both start one. Existing databases that already hold several open trips for one user keep them; nothing new is added.
 2b. **Forgotten Items join the open Trip only before Verify** (`addToTrip`): same all-or-nothing check, a `checkout` movement at the Trip's destination. A Trip counts as verified once it has a `verified` or `missing` movement; after that only Return is left.
 3. **Verify**: scanned items on the Trip become `checked_out` (a `missing` one comes back), unscanned ones become `missing`. Each gets a `verified` or `missing` movement.
 4. **Return**: sets `returned_at`, `status = 'available'`, the condition, writes a `checkin` movement, then closes the Trip if none of its items is still out. A `missing` item can be Returned.
+4a. **Write-off** (`writeOff`, inventory_manager/admin): only a `missing` item on an open Trip. Sets `returned_at`, `status = 'lost'`, writes a `written_off` movement by the manager with the compensation note, then closes the Trip like Return.
 5. **One movement per item per change**, written in the same transaction as the change.
 
 ## Lifecycle of an Item
@@ -169,9 +170,12 @@ stateDiagram-v2
     missing --> checked_out: Verify, scanned again
     checked_out --> available: Return
     missing --> available: Return
+    missing --> lost: Write-off (compensation paid)
 ```
 
-There is no write-off: a Missing Item that never comes back keeps its Trip open forever, and with one open Trip per employee (rule 2a) that employee can't Check out again. That is a known gap (see CONTEXT.md, next tasks).
+A Lost Item stays Lost: there is no screen to bring one back if it turns up.
+
+**Existing databases:** `db/schema.sql` ends with `ALTER TABLE ... DROP/ADD CONSTRAINT` for the `lost` status and `written_off` type; run `scripts/setup-db.mjs` once more (safe to rerun).
 
 ## Useful queries
 

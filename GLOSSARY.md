@@ -28,8 +28,12 @@ _Avoid_: audit, stocktake
 Back at the office, scanning an **Item** ends its part in the **Trip** and makes it **Available** again, recording its condition.
 _Avoid_: check-in (the stored **Movement** type is still `checkin`)
 
+**Write-off**:
+After the employee has paid compensation for a **Missing** **Item**, an inventory manager or admin writes it off: it becomes **Lost**, leaves its **Trip** (closing it if nothing else is out), and the employee can **Check out** again. The note records what was paid.
+_Avoid_: delete, retire
+
 **Movement**:
-One entry in the append-only history of an **Item**: who, when, where, and which of **Check out**, **Verify**, **Missing** or **Return** happened.
+One entry in the append-only history of an **Item**: who, when, where, and which of **Check out**, **Verify**, **Missing**, **Return** or **Write-off** happened.
 _Avoid_: log entry, event, transaction
 
 ### Item status
@@ -41,5 +45,8 @@ In the office and free to **Check out**.
 On an open **Trip** and seen at the last **Verify**, if any.
 
 **Missing**:
-Not seen at the last **Verify**. Still belongs to its **Trip** until **Returned**; there is no write-off, so the employee can't **Check out** again until it comes back.
+Not seen at the last **Verify**. Still belongs to its **Trip** until **Returned** or written off (**Write-off**); until then the employee can't **Check out** again.
 _Avoid_: lost
+
+**Lost**:
+Written off after compensation was paid (**Write-off**). On no **Trip**, and can't be checked out.

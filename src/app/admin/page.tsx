@@ -7,6 +7,7 @@ import type { Dashboard } from "@/app/api/dashboard/route";
 import type { Category } from "@/app/api/categories/route";
 import type { HistoryEntry } from "@/app/api/history/route";
 import type { UploadResponse } from "@/app/api/upload/route";
+import type { WriteOffResponse } from "@/app/api/writeoff/route";
 
 const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -58,6 +59,17 @@ export default function Admin() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (me) load(); }, [me, load]);
 
+  // the employee paid compensation for a Missing Item: it becomes Lost and stops blocking their next Check out
+  async function writeOff(r: Item) {
+    const notes = prompt(`Write off ${r.name} (${r.barcode}) held by ${r.holder}.\nWhat compensation was paid? (amount, receipt)`)?.trim();
+    if (!notes) return;
+    try {
+      const w = await api<WriteOffResponse>("/api/writeoff", { barcode: r.barcode, notes });
+      setErr(""); alert(w.trip_closed ? `Written off. ${r.holder}'s Trip is closed and they can Check out again.` : "Written off. Their Trip still has other Items out.");
+      load();
+    } catch (e) { setErr((e as Error).message); }
+  }
+
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -91,13 +103,14 @@ export default function Admin() {
 
       {tab === "Dashboard" && dash && (
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-3">
-            {[["Available", dash.available, "text-green-700"], ["Checked out", dash.checked_out, "text-blue-700"], ["Missing", dash.missing, "text-red-700"]].map(([l, n, c]) => (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[["Available", dash.available, "text-green-700"], ["Checked out", dash.checked_out, "text-blue-700"], ["Missing", dash.missing, "text-red-700"], ["Lost", dash.lost, "text-slate-700"]].map(([l, n, c]) => (
               <div key={l as string} className="bg-white rounded-lg p-4"><div className={`text-3xl font-semibold ${c}`}>{n}</div><div className="text-sm text-slate-500">{l}</div></div>
             ))}
           </div>
           <h2 className="font-medium text-red-700">Missing items</h2>
-          <Table caption="Missing items" rows={dash.missing_items} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Last holder"], ["destination", "Event"]]} />
+          <Table caption="Missing items" rows={dash.missing_items} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Last holder"], ["destination", "Event"],
+            ...(canEdit ? [["id", "Action", (r) => <button type="button" onClick={() => writeOff(r)} className="min-h-11 whitespace-nowrap text-sm underline">Write off (paid)</button>] as Col<Item>] : [])]} />
           <h2 className="font-medium">Currently out ({dash.out.length}, {dash.overdue.length} overdue)</h2>
           <Table caption="Items currently out" rows={dash.out} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Holder"], ["destination", "Destination"], ["due_at", "Due", (r) => <span className={r.overdue ? "text-red-700 font-medium" : ""}>{fmt(r.due_at!)}{r.overdue && " (overdue)"}</span>]]} />
         </div>
@@ -121,7 +134,7 @@ export default function Admin() {
             ["photo_url", "Photo", (r) => (r.photo_url ? // eslint-disable-next-line @next/next/no-img-element
 <img src={r.photo_url} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
             ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],
-            ["status", "Status", (r) => <span className={r.status === "missing" ? "text-red-700" : r.status === "checked_out" ? "text-blue-700" : "text-green-700"}>{r.status.replace("_", " ")}</span>],
+            ["status", "Status", (r) => <span className={r.status === "missing" ? "text-red-700" : r.status === "checked_out" ? "text-blue-700" : r.status === "lost" ? "text-slate-500" : "text-green-700"}>{r.status.replace("_", " ")}</span>],
             ["condition", "Condition"], ["holder", "Holder"],
           ]} />
         </div>
@@ -134,7 +147,7 @@ export default function Admin() {
         </div>
       )}
 
-      {tab === "History" && <Table caption="Movement history" rows={hist} cols={[["at", "When", (r) => fmt(r.at)], ["type", "Action"], ["item", "Item"], ["barcode", "Barcode"], ["employee", "Employee"], ["location", "Location"], ["condition", "Condition"]]} />}
+      {tab === "History" && <Table caption="Movement history" rows={hist} cols={[["at", "When", (r) => fmt(r.at)], ["type", "Action"], ["item", "Item"], ["barcode", "Barcode"], ["employee", "By"], ["location", "Location"], ["condition", "Condition"], ["notes", "Notes"]]} />}
     </main>
   );
 }

@@ -14,7 +14,7 @@ type Tab = "scan" | "mine" | "history";
 type Step = "out" | "add" | "verify" | "in";
 
 const TABS: [Tab, string][] = [["scan", "Scan"], ["mine", "My items"], ["history", "History"]];
-const MOVEMENT: Record<HistoryEntry["type"], string> = { checkout: "Checked out", verified: "Verified", missing: "Missing", checkin: "Returned" };
+const MOVEMENT: Record<HistoryEntry["type"], string> = { checkout: "Checked out", verified: "Verified", missing: "Missing", checkin: "Returned", written_off: "Written off (compensation paid)" };
 
 function Row({ name, barcode, photo, children }: { name: string; barcode: string; photo: string | null; children?: ReactNode }) {
   return (
@@ -213,6 +213,7 @@ export default function Scan() {
               <li key={h.id} className="px-3 py-2">
                 <span className={h.type === "missing" ? "text-red-700 font-medium" : "font-medium"}>{MOVEMENT[h.type]}</span> {h.item}
                 <span className="block text-xs text-slate-500"><span className="font-mono">{h.barcode}</span> · {h.location} · {new Date(h.at).toLocaleString()}</span>
+                {h.notes && <span className="block text-xs text-slate-600">{h.notes}</span>}
               </li>
             ))}
           </ul>

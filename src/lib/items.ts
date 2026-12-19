@@ -2,7 +2,7 @@
 import { pool } from "./db.ts";
 import { photoUrl } from "./s3.ts";
 
-export type ItemStatus = "available" | "checked_out" | "missing";
+export type ItemStatus = "available" | "checked_out" | "missing" | "lost";
 // timestamps are typed as the JSON the browser receives (ISO strings); pg hands the server Date objects
 export type Item = {
   id: number;

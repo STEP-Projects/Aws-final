@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AST, BOB, EVE, reset } from "./db.ts";
 
 const { pool } = await import("../src/lib/db.ts");
-const { addToTrip, checkOut, openTrips, returnItems, verify } = await import("../src/lib/trips.ts");
+const { addToTrip, checkOut, openTrips, returnItems, verify, writeOff } = await import("../src/lib/trips.ts");
 
 const DUE = "2030-01-01T10:00:00Z";
 const status = async (n: number) => (await pool.query("SELECT status, condition FROM items WHERE barcode=$1", [AST(n)])).rows[0];
@@ -138,4 +138,31 @@ test("Return of the last Item and adding an Item at the same moment: the Trip ne
     "SELECT count(*)::int AS n FROM trips t JOIN trip_items ti ON ti.trip_id = t.id WHERE t.closed_at IS NOT NULL AND ti.returned_at IS NULL",
   );
   assert.equal(rows[0].n, 0);
+});
+
+test("write-off after compensation: the Missing Item becomes Lost and the employee can Check out again", async () => {
+  const { findMovements } = await import("../src/lib/history.ts");
+  await checkOut(EVE, { barcodes: [AST(1), AST(2)], destination: "Hall B", due_at: DUE });
+  await verify(EVE, 1, [AST(1)]); // AST-2 Missing
+  await returnItems(EVE, [AST(1)], "good");
+  assert.deepEqual(await checkOut(EVE, { barcodes: [AST(3)], destination: "Hall C", due_at: DUE }), { ok: false, reason: "trip_open" });
+
+  assert.deepEqual(await writeOff(BOB, AST(1), "paid"), { ok: false }, "only a Missing Item can be written off");
+  assert.deepEqual(await writeOff(BOB, AST(2), "Paid $120, receipt 42"), { ok: true, trip_closed: true });
+  assert.equal((await status(2)).status, "lost");
+  assert.deepEqual(await openTrips(EVE), []);
+  assert.deepEqual(await writeOff(BOB, AST(2), "again"), { ok: false });
+  assert.deepEqual((await checkOut(BOB, { barcodes: [AST(2)], destination: "X", due_at: DUE })), { ok: false, reason: "items", unknown: [], unavailable: [AST(2)] });
+  assert.ok((await checkOut(EVE, { barcodes: [AST(3)], destination: "Hall C", due_at: DUE })).ok);
+
+  // the employee sees the manager's write-off in their own history
+  const mine = await findMovements({ id: EVE, role: "employee" });
+  assert.ok(mine.some((m) => m.type === "written_off" && m.notes === "Paid $120, receipt 42" && m.employee === "Bob"));
+});
+
+test("write-off keeps the Trip open while other Items are still out", async () => {
+  await checkOut(EVE, { barcodes: [AST(1), AST(2)], destination: "Hall B", due_at: DUE });
+  await verify(EVE, 1, [AST(1)]);
+  assert.deepEqual(await writeOff(BOB, AST(2), "paid"), { ok: true, trip_closed: false });
+  assert.equal((await openTrips(EVE))[0].items.length, 1);
 });

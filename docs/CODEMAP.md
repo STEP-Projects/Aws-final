@@ -38,7 +38,7 @@ src/
     db.ts                  pg Pool (one per process) + tx() transaction helper
     auth.ts                JWT session cookie (jose), getSession(), guard(...roles)
     login-limit.ts         limits sign-in attempts per email and IP (table login_attempts)
-    trips.ts               Trip lifecycle: openTrips, checkOut, addToTrip, verify, returnItems
+    trips.ts               Trip lifecycle: openTrips, checkOut, addToTrip, verify, returnItems, writeOff
     history.ts             findMovements: Movements for the history screens (who may see whose)
     items.ts               findItems({ barcode?, status? }) + the Item type
     s3.ts                  presigned PUT (upload) and GET (view) URLs for item photos
@@ -76,6 +76,7 @@ src/
 | `POST /api/checkout` | employee, inventory_manager | `{ barcodes, destination, due_at }`: start a Trip (201); `{ barcodes, trip_id }`: add forgotten Items before Verify (200). 409 `{ unknown, unavailable }`, 409 when a Trip is already open or already verified, 404 if not my open Trip | `checkOut`, `addToTrip` |
 | `POST /api/verify` | employee, inventory_manager | Verify a Trip: unscanned Items → Missing (404 if not my open Trip) | `verify` |
 | `POST /api/checkin` | employee, inventory_manager | Return Items with a condition; closes finished Trips | `returnItems` |
+| `POST /api/writeoff` | inventory_manager | Write-off a Missing Item after compensation: `{ barcode, notes }` → `{ trip_closed }`, 404 if not Missing | `writeOff` |
 | `GET /api/dashboard` | inventory_manager, management | counts + out/overdue/missing lists | `findItems` |
 | `GET /api/history?barcode=&mine=1` | signed in (inventory_manager, management, admin see everyone's; any other role only its own; `mine=1` = only mine) | last 200 Movements, newest first | `findMovements` |
 | `POST /api/upload` | inventory_manager | presigned S3 PUT URL for a photo (501 if `S3_BUCKET` is empty) | `putUrl` |

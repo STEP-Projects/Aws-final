@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS items (
   barcode TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   category_id INT NOT NULL REFERENCES categories(id),
-  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','checked_out','missing')),
+  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','checked_out','missing','lost')),
   condition TEXT NOT NULL DEFAULT 'good' CHECK (condition IN ('good','damaged')),
   photo_key TEXT
 );
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS movements (
   item_id INT NOT NULL REFERENCES items(id),
   user_id INT NOT NULL REFERENCES users(id),
   trip_id INT REFERENCES trips(id),
-  type TEXT NOT NULL CHECK (type IN ('checkout','verified','missing','checkin')),
+  type TEXT NOT NULL CHECK (type IN ('checkout','verified','missing','checkin','written_off')),
   location TEXT,
   condition TEXT,
   notes TEXT,
@@ -55,3 +55,8 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 );
 CREATE INDEX IF NOT EXISTS login_attempts_email_at ON login_attempts (email, at);
 CREATE INDEX IF NOT EXISTS login_attempts_ip_at ON login_attempts (ip, at);
+-- Write-off (Dec 19, 2026): databases created before it get the 'lost' status and the 'written_off' Movement type
+ALTER TABLE items DROP CONSTRAINT IF EXISTS items_status_check;
+ALTER TABLE items ADD CONSTRAINT items_status_check CHECK (status IN ('available','checked_out','missing','lost'));
+ALTER TABLE movements DROP CONSTRAINT IF EXISTS movements_type_check;
+ALTER TABLE movements ADD CONSTRAINT movements_type_check CHECK (type IN ('checkout','verified','missing','checkin','written_off'));

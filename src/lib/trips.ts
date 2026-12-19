@@ -19,8 +19,9 @@ export type VerifyResult =
   | { ok: true; found: number; missing: { id: number; barcode: string; name: string }[]; unexpected: string[] }
   | { ok: false };
 export type ReturnResult = { returned: number; skipped: string[] };
+export type WriteOffResult = { ok: true; trip_closed: boolean } | { ok: false };
 
-export type MovementType = "checkout" | "verified" | "missing" | "checkin";
+export type MovementType = "checkout" | "verified" | "missing" | "checkin" | "written_off";
 
 async function recordMovements(
   c: PoolClient,
@@ -148,7 +149,8 @@ export function returnItems(userId: number, barcodes: string[], condition: Condi
     const { rows } = await c.query(
       `SELECT i.id, i.barcode, ti.trip_id FROM items i
        JOIN trip_items ti ON ti.item_id = i.id AND ti.returned_at IS NULL
-       WHERE i.barcode = ANY($1) FOR UPDATE OF i`,
+       WHERE i.barcode = ANY($1) AND i.status IN ('checked_out', 'missing') -- re-checked after the lock: a Lost Item stays Lost
+       FOR UPDATE OF i`,
       [unique],
     );
     const returned = new Set(rows.map((r) => r.barcode));
@@ -159,14 +161,38 @@ export function returnItems(userId: number, barcodes: string[], condition: Condi
       await c.query("UPDATE trip_items SET returned_at=now() WHERE returned_at IS NULL AND item_id = ANY($1)", [ids]);
       await c.query("UPDATE items SET status='available', condition=$2 WHERE id = ANY($1)", [ids, condition]);
       await recordMovements(c, { itemIds: ids, userId, tripIds, type: "checkin", location: "Office", condition, notes });
-      // lock the Trips in their own statement first, so the check below sees Items an addToTrip that held the lock just added
-      await c.query("SELECT 1 FROM trips WHERE id = ANY($1) FOR UPDATE", [tripIds]);
-      await c.query(
-        `UPDATE trips SET closed_at=now() WHERE closed_at IS NULL AND id = ANY($1)
-         AND NOT EXISTS (SELECT 1 FROM trip_items WHERE trip_id = trips.id AND returned_at IS NULL)`,
-        [tripIds],
-      );
+      await closeFinishedTrips(c, tripIds);
     }
     return { returned: rows.length, skipped };
+  });
+}
+
+/** Closes the Trips none of whose Items is still out; returns the ids it closed. */
+async function closeFinishedTrips(c: PoolClient, tripIds: number[]): Promise<number[]> {
+  // lock the Trips in their own statement first, so the check below sees Items an addToTrip that held the lock just added
+  await c.query("SELECT 1 FROM trips WHERE id = ANY($1) FOR UPDATE", [tripIds]);
+  const { rows } = await c.query(
+    `UPDATE trips SET closed_at=now() WHERE closed_at IS NULL AND id = ANY($1)
+     AND NOT EXISTS (SELECT 1 FROM trip_items WHERE trip_id = trips.id AND returned_at IS NULL)
+     RETURNING id`,
+    [tripIds],
+  );
+  return rows.map((r) => r.id);
+}
+
+/** Write-off: the employee paid compensation for a Missing Item. It becomes Lost and leaves its Trip, closing it if it was the last Item out, so the employee can Check out again. */
+export function writeOff(userId: number, barcode: string, notes: string): Promise<WriteOffResult> {
+  return tx(async (c) => {
+    const { rows } = await c.query(
+      `SELECT i.id, ti.trip_id FROM items i JOIN trip_items ti ON ti.item_id = i.id AND ti.returned_at IS NULL
+       WHERE i.barcode = $1 AND i.status = 'missing' FOR UPDATE OF i`,
+      [barcode],
+    );
+    if (!rows[0]) return { ok: false };
+    const { id, trip_id } = rows[0] as { id: number; trip_id: number };
+    await c.query("UPDATE trip_items SET returned_at=now() WHERE trip_id=$1 AND item_id=$2", [trip_id, id]);
+    await c.query("UPDATE items SET status='lost' WHERE id=$1", [id]);
+    await recordMovements(c, { itemIds: [id], userId, tripIds: [trip_id], type: "written_off", location: "Office", notes });
+    return { ok: true, trip_closed: (await closeFinishedTrips(c, [trip_id])).includes(trip_id) };
   });
 }
