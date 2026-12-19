@@ -38,7 +38,8 @@ src/
     db.ts                  pg Pool (one per process) + tx() transaction helper
     auth.ts                JWT session cookie (jose), getSession(), guard(...roles)
     login-limit.ts         limits sign-in attempts per email and IP (table login_attempts)
-    trips.ts               Trip lifecycle: openTrips, checkOut, verify, returnItems
+    trips.ts               Trip lifecycle: openTrips, checkOut, addToTrip, verify, returnItems
+    history.ts             findMovements: Movements for the history screens (who may see whose)
     items.ts               findItems({ barcode?, status? }) + the Item type
     s3.ts                  presigned PUT (upload) and GET (view) URLs for item photos
     api.ts                 browser side: api<T>() fetch helper, useMe(), logout()
@@ -71,12 +72,12 @@ src/
 | `GET /api/items/[barcode]` | signed in | one Item (used when scanning), 404 if unknown | `findItems` |
 | `GET /api/categories` | signed in | categories with item counts | SQL in route |
 | `POST /api/categories` | inventory_manager | add a category (409 if the name exists) | SQL in route |
-| `GET /api/checkout` | signed in | my open Trips with the Items still out (Verify screen) | `openTrips` |
-| `POST /api/checkout` | employee, inventory_manager | Check out: start a Trip (201), or 409 `{ unknown, unavailable }` | `checkOut` |
+| `GET /api/checkout` | signed in | my open Trips with the Items still out, `verified` and photo URLs (scan screen) | `openTrips` |
+| `POST /api/checkout` | employee, inventory_manager | `{ barcodes, destination, due_at }`: start a Trip (201); `{ barcodes, trip_id }`: add forgotten Items before Verify (200). 409 `{ unknown, unavailable }`, 409 when a Trip is already open or already verified, 404 if not my open Trip | `checkOut`, `addToTrip` |
 | `POST /api/verify` | employee, inventory_manager | Verify a Trip: unscanned Items → Missing (404 if not my open Trip) | `verify` |
 | `POST /api/checkin` | employee, inventory_manager | Return Items with a condition; closes finished Trips | `returnItems` |
 | `GET /api/dashboard` | inventory_manager, management | counts + out/overdue/missing lists | `findItems` |
-| `GET /api/history?barcode=` | inventory_manager, management | last 200 Movements, newest first | SQL in route |
+| `GET /api/history?barcode=&mine=1` | signed in (inventory_manager, management, admin see everyone's; any other role only its own; `mine=1` = only mine) | last 200 Movements, newest first | `findMovements` |
 | `POST /api/upload` | inventory_manager | presigned S3 PUT URL for a photo (501 if `S3_BUCKET` is empty) | `putUrl` |
 
 Every route whose response a page reads **exports that response's type** (for example `Dashboard` in `api/dashboard/route.ts`, `ReturnResponse` in `api/checkin/route.ts`; Item lists use `Item` from `src/lib/items.ts`), and pages import it with `import type`. `api()` returns `unknown` unless you name the type, so renaming a field breaks `tsc` instead of the page.
@@ -88,7 +89,7 @@ Where a route builds its response from a lib function or an object literal, `sat
 | Page | Who | Talks to |
 |---|---|---|
 | `/login` | anyone | `POST /api/auth/login` |
-| `/scan` | made for employees (any signed-in user can open it) | items/[barcode], checkout, verify, checkin |
+| `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / My items / History | items/[barcode], checkout, verify, checkin, history |
 | `/admin` | inventory_manager, admin, management (management is read-only: no add buttons) | dashboard, items, categories, history, upload |
 | `/admin/labels` | signed in | items |
 
