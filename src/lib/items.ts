@@ -1,6 +1,6 @@
 // Reading Items (see GLOSSARY.md): one query for every screen, with the current holder and a signed photo URL.
 import { pool } from "./db.ts";
-import { getUrl, s3Enabled } from "./s3.ts";
+import { photoUrl } from "./s3.ts";
 
 export type ItemStatus = "available" | "checked_out" | "missing";
 // timestamps are typed as the JSON the browser receives (ISO strings); pg hands the server Date objects
@@ -34,5 +34,5 @@ export async function findItems(filter: { barcode?: string; status?: string } = 
      ORDER BY i.id DESC`,
     [filter.barcode ?? null, filter.status ?? null],
   );
-  return Promise.all(rows.map(async (r) => ({ ...r, photo_url: r.photo_key && s3Enabled() ? await getUrl(r.photo_key) : null })));
+  return Promise.all(rows.map(async (r) => ({ ...r, photo_url: await photoUrl(r.photo_key) })));
 }

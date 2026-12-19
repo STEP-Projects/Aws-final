@@ -1,6 +1,6 @@
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { AST, EVE, reset } from "./db.ts";
+import { AST, BOB, EVE, reset } from "./db.ts";
 
 // fake bucket and credentials: signing a URL is local, nothing is sent to AWS
 process.env.S3_BUCKET = "test-bucket";
@@ -24,11 +24,11 @@ test("an Available Item has no holder, Trip or photo", async () => {
 
 test("a checked out Item shows its holder, destination and whether it is overdue", async () => {
   await checkOut(EVE, { barcodes: [AST(1)], destination: "Hall B", due_at: "2000-01-01T00:00:00Z" });
-  await checkOut(EVE, { barcodes: [AST(2)], destination: "Hall C", due_at: "2100-01-01T00:00:00Z" });
+  await checkOut(BOB, { barcodes: [AST(2)], destination: "Hall C", due_at: "2100-01-01T00:00:00Z" });
   const [late] = await findItems({ barcode: AST(1) });
   const [onTime] = await findItems({ barcode: AST(2) });
   assert.deepEqual([late.holder, late.destination, late.overdue], ["Eve", "Hall B", true]);
-  assert.deepEqual([onTime.holder, onTime.overdue], ["Eve", false]);
+  assert.deepEqual([onTime.holder, onTime.overdue], ["Bob", false]);
 });
 
 test("filters by status and barcode, newest first", async () => {

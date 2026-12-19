@@ -13,11 +13,11 @@ A kind of **Item**, such as Camera or Battery.
 _Avoid_: type, group
 
 **Trip**:
-One employee taking a set of **Items** to one destination, with a due date. Open until every one of its **Items** is **Returned**.
+One employee taking a set of **Items** to one destination, with a due date. Open until every one of its **Items** is **Returned**. An employee has at most one open **Trip**, and it runs in order: **Check out**, **Verify**, **Return**.
 _Avoid_: booking, loan, checkout (as a noun)
 
 **Check out**:
-Starting a **Trip**: the employee scans the **Items** they take. Only **Available** **Items** can be checked out.
+Starting a **Trip**: the employee scans the **Items** they take. Only **Available** **Items** can be checked out. Refused while the employee still has an open **Trip**. Until its first **Verify**, forgotten **Items** can be added to the open **Trip**, under the same rules.
 _Avoid_: borrow, issue
 
 **Verify**:
@@ -41,5 +41,5 @@ In the office and free to **Check out**.
 On an open **Trip** and seen at the last **Verify**, if any.
 
 **Missing**:
-Not seen at the last **Verify**. Still belongs to its **Trip** until **Returned**; there is no write-off.
+Not seen at the last **Verify**. Still belongs to its **Trip** until **Returned**; there is no write-off, so the employee can't **Check out** again until it comes back.
 _Avoid_: lost

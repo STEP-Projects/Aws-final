@@ -153,6 +153,8 @@ These are kept by [`src/lib/trips.ts`](../src/lib/trips.ts), the only code that 
 
 1. **Status matches trip_items.** `status = 'available'` ⇔ the item has no `trip_items` row with `returned_at IS NULL`. `checked_out` or `missing` ⇔ exactly one such row.
 2. **Only Available items can be checked out**, and Check out is all or nothing: one unknown or unavailable barcode rejects the whole Trip. Rows are locked with `SELECT ... FOR UPDATE`, so two people can't take the same Item (there's a test for this).
+2a. **One open Trip per employee.** Check out is refused while the user has a trip with `closed_at IS NULL`; the user's row is locked (`SELECT ... FROM users FOR UPDATE`) so two Check outs at once can't both start one. Existing databases that already hold several open trips for one user keep them; nothing new is added.
+2b. **Forgotten Items join the open Trip only before Verify** (`addToTrip`): same all-or-nothing check, a `checkout` movement at the Trip's destination. A Trip counts as verified once it has a `verified` or `missing` movement; after that only Return is left.
 3. **Verify**: scanned items on the Trip become `checked_out` (a `missing` one comes back), unscanned ones become `missing`. Each gets a `verified` or `missing` movement.
 4. **Return**: sets `returned_at`, `status = 'available'`, the condition, writes a `checkin` movement, then closes the Trip if none of its items is still out. A `missing` item can be Returned.
 5. **One movement per item per change**, written in the same transaction as the change.
@@ -169,7 +171,7 @@ stateDiagram-v2
     missing --> available: Return
 ```
 
-There is no write-off: a Missing Item that never comes back keeps its Trip open forever. That is a known gap (see CONTEXT.md, next tasks).
+There is no write-off: a Missing Item that never comes back keeps its Trip open forever, and with one open Trip per employee (rule 2a) that employee can't Check out again. That is a known gap (see CONTEXT.md, next tasks).
 
 ## Useful queries
 
