@@ -51,7 +51,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 15 integration tests (`npm test`)
 - [x] Everything above merged to `main` (PR #1 UI pass, PR #2 refactor + tests)
 - [ ] AWS: RDS, S3, Amplify (task 1 below; then the checklist in "Not checked yet")
-- [x] Scan screen as a step flow (Check out → Verify → Return) with a bottom bar Scan / Stock / My items / History and product photos (Stock: how many of each Item are free, who has the rest, by Category, with search; labels show photos); one open Trip per employee (branch `feat/one-open-trip-scan-bar`)
+- [x] Scan screen as a step flow (Check out → Verify → Return) with a bottom bar Scan / Stock / My items / History and product photos (Stock: how many of each Item are free, who has the rest, by Category, with search; labels show photos; History: my Trips, tap one for what became of each Item; Return can report Items not brought back as Missing); one open Trip per employee (branch `feat/one-open-trip-scan-bar`)
 - [ ] Tested on a real phone over HTTPS
 - [ ] Demo script and slides
 
@@ -86,7 +86,7 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 - **Don't re-debate the decisions above**; if one really must change, say why in the PR.
 
 ## How it was tested
-- `npm test`: 23 integration tests on real Postgres: Write-off (only Missing Items, closes the Trip and lifts the block, keeps it open while other Items are out, shows in the employee's history), one open Trip per employee (incl. two Check outs at once), adding forgotten Items before but not after Verify (incl. Verify and add at the same moment), employees see only their own history, login limit (per email, per IP, parallel attempts, window, reset), Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
+- `npm test`: 25 integration tests on real Postgres: Items not brought back at Return reported Missing, Trip history (own Trips only, outcome per Item), Write-off (only Missing Items, closes the Trip and lifts the block, keeps it open while other Items are out, shows in the employee's history), one open Trip per employee (incl. two Check outs at once), adding forgotten Items before but not after Verify (incl. Verify and add at the same moment), employees see only their own history, login limit (per email, per IP, parallel attempts, window, reset), Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
 - End to end in a browser (Playwright + Brave headless, fake camera) against the production build: login, check out, unknown and already-out scans, 409 body, 403 for employees on the dashboard, Verify with a Missing Item, dashboard counts, history, Return of a Missing Item as damaged, Trip closing. That script isn't in the repo (it would need `playwright-core` as a dev dependency).
 - UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation: dark-mode phones showed white-on-white text (fixed by going light only), admin scrolled sideways on phones, low contrast, small touch targets; all fixed in PR #1.
 - **Not tested yet:** see the next section.

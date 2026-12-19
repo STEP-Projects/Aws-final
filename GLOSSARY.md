@@ -45,7 +45,7 @@ In the office and free to **Check out**.
 On an open **Trip** and seen at the last **Verify**, if any.
 
 **Missing**:
-Not seen at the last **Verify**. Still belongs to its **Trip** until **Returned** or written off (**Write-off**); until then the employee can't **Check out** again.
+Not seen at the last **Verify**, or reported as not brought back at the end of **Return**. Still belongs to its **Trip** until **Returned** or written off (**Write-off**); until then the employee can't **Check out** again.
 _Avoid_: lost
 
 **Lost**:

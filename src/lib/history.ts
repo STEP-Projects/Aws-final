@@ -1,6 +1,7 @@
 // Reading Movements (see GLOSSARY.md) for the history screens.
 import type { Role } from "./auth.ts";
 import { pool } from "./db.ts";
+import { photoUrl } from "./s3.ts";
 import type { MovementType } from "./trips.ts";
 
 // at is an ISO string once serialised
@@ -23,4 +24,54 @@ export async function findMovements(viewer: { id: number; role: Role }, filter: 
     [filter.barcode ?? null, userId],
   );
   return rows;
+}
+
+export type TripSummary = {
+  id: number; destination: string; out_at: string; due_at: string; closed_at: string | null;
+  items: number; missing: number; written_off: number;
+};
+// what became of one Item of a Trip: returned (with condition), written off (with the note), or still Missing / out
+export type TripOutcome = "returned" | "written_off" | "missing" | "out";
+export type TripHistoryItem = {
+  barcode: string; name: string; photo_url: string | null; outcome: TripOutcome;
+  condition: string | null; notes: string | null; returned_at: string | null;
+};
+export type TripDetail = Omit<TripSummary, "items" | "missing" | "written_off"> & { employee: string; items: TripHistoryItem[] };
+
+/** The user's own Trips, newest first. */
+export async function findTrips(userId: number): Promise<TripSummary[]> {
+  const { rows } = await pool.query<TripSummary>(
+    `SELECT t.id, t.destination, t.out_at, t.due_at, t.closed_at, count(*)::int AS items,
+       count(*) FILTER (WHERE ti.returned_at IS NULL AND i.status = 'missing')::int AS missing,
+       (SELECT count(*) FROM movements m WHERE m.trip_id = t.id AND m.type = 'written_off')::int AS written_off
+     FROM trips t JOIN trip_items ti ON ti.trip_id = t.id JOIN items i ON i.id = ti.item_id
+     WHERE t.user_id = $1 GROUP BY t.id ORDER BY t.out_at DESC LIMIT 100`,
+    [userId],
+  );
+  return rows;
+}
+
+/** One Trip with what became of each Item; null if missing or not the viewer's own (roles that see everything may open any). */
+export async function findTrip(viewer: { id: number; role: Role }, tripId: number): Promise<TripDetail | null> {
+  const { rows: [trip] } = await pool.query(
+    `SELECT t.id, t.destination, t.out_at, t.due_at, t.closed_at, u.name AS employee
+     FROM trips t JOIN users u ON u.id = t.user_id WHERE t.id = $1 AND ($2::int IS NULL OR t.user_id = $2)`,
+    [tripId, SEES_ALL.includes(viewer.role) ? null : viewer.id],
+  );
+  if (!trip) return null;
+  const { rows } = await pool.query(
+    `SELECT i.barcode, i.name, i.photo_key, i.status, ti.returned_at, m.type, m.condition, m.notes
+     FROM trip_items ti JOIN items i ON i.id = ti.item_id
+     LEFT JOIN LATERAL (SELECT type, condition, notes FROM movements
+       WHERE trip_id = ti.trip_id AND item_id = ti.item_id ORDER BY id DESC LIMIT 1) m ON true
+     WHERE ti.trip_id = $1 ORDER BY i.name, i.barcode`,
+    [tripId],
+  );
+  const items = await Promise.all(rows.map(async (r): Promise<TripHistoryItem> => ({
+    barcode: r.barcode, name: r.name, photo_url: await photoUrl(r.photo_key), returned_at: r.returned_at,
+    outcome: r.returned_at ? (r.type === "written_off" ? "written_off" : "returned") : r.status === "missing" ? "missing" : "out",
+    condition: r.returned_at && r.type === "checkin" ? r.condition : null,
+    notes: r.notes,
+  })));
+  return { ...trip, items };
 }

@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, logout, useMe } from "@/lib/api";
 import Scanner from "@/components/Scanner";
 import type { Item } from "@/lib/items";
 import type { CheckOutRejection, CheckOutResponse, OpenTripsResponse } from "@/app/api/checkout/route";
-import type { HistoryEntry } from "@/app/api/history/route";
+import type { TripsResponse } from "@/app/api/trips/route";
+import type { TripResponse } from "@/app/api/trips/[id]/route";
+import type { ReportMissingResponse } from "@/app/api/missing/route";
+import type { TripOutcome } from "@/lib/history";
 import type { ReturnResponse } from "@/app/api/checkin/route";
 import type { VerifyResponse } from "@/app/api/verify/route";
 
@@ -14,7 +17,9 @@ type Tab = "scan" | "stock" | "mine" | "history";
 type Step = "out" | "add" | "verify" | "in";
 
 const TABS: [Tab, string][] = [["scan", "Scan"], ["stock", "Stock"], ["mine", "My items"], ["history", "History"]];
-const MOVEMENT: Record<HistoryEntry["type"], string> = { checkout: "Checked out", verified: "Verified", missing: "Missing", checkin: "Returned", written_off: "Written off (compensation paid)" };
+const OUTCOME: Record<TripOutcome, [string, string]> = { returned: ["Returned", "text-green-800"], written_off: ["Written off", "text-slate-600"], missing: ["Missing", "text-red-700"], out: ["Not returned", "text-slate-600"] };
+const items = (n: number) => `${n} ${n === 1 ? "Item" : "Items"}`;
+const day = (d: string) => new Date(d).toLocaleDateString(undefined, { dateStyle: "medium" });
 
 function Thumb({ photo }: { photo: string | null }) {
   return photo ? ( // eslint-disable-next-line @next/next/no-img-element
@@ -40,7 +45,10 @@ export default function Scan() {
   const [list, setList] = useState<Item[]>([]); // Check out / add: scanned Items
   const [codes, setCodes] = useState<string[]>([]); // Verify / Return: scanned barcodes of the Trip
   const [trips, setTrips] = useState<OpenTripsResponse | null>(null); // null until loaded
-  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [history, setHistory] = useState<TripsResponse | null>(null);
+  const [past, setPast] = useState<TripResponse | null>(null); // the Trip opened from History
+  const pastHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (past) pastHeading.current?.focus(); }, [past]); // the tapped button is gone: move focus to what replaced it
   const [stock, setStock] = useState<Item[] | null>(null);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState(""); // "" = every Category
@@ -68,7 +76,25 @@ export default function Scan() {
     setMsg(null);
     if (t === "mine") loadTrips();
     if (t === "stock") api<Item[]>("/api/items").then(setStock).catch((e) => setMsg({ ok: false, text: `Could not load stock: ${e.message}` }));
-    if (t === "history") api<HistoryEntry[]>("/api/history?mine=1").then(setHistory).catch((e) => setMsg({ ok: false, text: `Could not load history: ${e.message}` }));
+    if (t === "history") { setPast(null); api<TripsResponse>("/api/trips").then(setHistory).catch((e) => setMsg({ ok: false, text: `Could not load history: ${e.message}` })); }
+  }
+
+  function openPast(id: number) {
+    setMsg(null);
+    api<TripResponse>(`/api/trips/${id}`).then(setPast).catch((e) => setMsg({ ok: false, text: `Could not load the Trip: ${e.message}` }));
+  }
+
+  // Return is over but some Items did not come back: they become Missing, so a manager sees them
+  async function reportNotBack(n: number) {
+    if (!confirm(`Report ${items(n)} you did not bring back as Missing? The Trip stays open until they turn up or a manager writes them off after compensation.`)) return;
+    setBusy(true);
+    try {
+      const r = await api<ReportMissingResponse>("/api/missing", { trip_id: trip!.id });
+      setMsg(r.missing.length
+        ? { ok: false, text: `Reported Missing: ${r.missing.join(", ")}. Scan them here if they turn up.` }
+        : { ok: true, text: "Nothing left to report: every Item is back or already Missing." });
+      await loadTrips();
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); loadTrips(); } finally { setBusy(false); }
   }
 
   function setAddingMode(on: boolean) { setAdding(on ? trip!.id : null); setList([]); setMsg(null); }
@@ -204,6 +230,9 @@ export default function Scan() {
               </select>
             </div>
           )}
+          {step === "in" && trip!.items.some((i) => i.status === "missing") && (
+            <p className="text-sm text-red-800">Missing Items keep this Trip open until they turn up and are scanned here, or a manager writes them off after you pay compensation.</p>
+          )}
         </>
       )}
 
@@ -266,14 +295,37 @@ export default function Scan() {
         ))
       )}
 
-      {tab === "history" && (
-        history?.length === 0 ? <p className="text-slate-500">No history yet.</p> : (
+      {tab === "history" && past && (
+        <section className="space-y-2">
+          <button type="button" onClick={() => setPast(null)} className="min-h-11 text-sm underline">← All Trips</button>
+          <h2 ref={pastHeading} tabIndex={-1} className="text-lg font-semibold outline-none">{past.destination}</h2>
+          <p className="text-sm text-slate-600">Out {day(past.out_at)} · due {day(past.due_at)} · {past.closed_at ? `closed ${day(past.closed_at)}` : "open"}</p>
           <ul className="bg-white rounded-lg divide-y">
-            {history?.map((h) => (
-              <li key={h.id} className="px-3 py-2">
-                <span className={h.type === "missing" ? "text-red-700 font-medium" : "font-medium"}>{MOVEMENT[h.type]}</span> {h.item}
-                <span className="block text-xs text-slate-500"><span className="font-mono">{h.barcode}</span> · {h.location} · {new Date(h.at).toLocaleString()}</span>
-                {h.notes && <span className="block text-xs text-slate-600">{h.notes}</span>}
+            {past.items.map((i) => (
+              <Row key={i.barcode} name={i.name} barcode={i.barcode} photo={i.photo_url}>
+                <span className={`text-right text-sm ${OUTCOME[i.outcome][1]}`}>
+                  {OUTCOME[i.outcome][0]}{i.condition === "damaged" && " (damaged)"}
+                  {i.outcome === "written_off" && i.notes && <span className="block text-xs">{i.notes}</span>}
+                </span>
+              </Row>
+            ))}
+          </ul>
+        </section>
+      )}
+      {tab === "history" && !past && history && (
+        history.length === 0 ? <p className="text-slate-500">No Trips yet.</p> : (
+          <ul className="bg-white rounded-lg divide-y">
+            {history.map((t) => (
+              <li key={t.id}>
+                <button type="button" onClick={() => openPast(t.id)} className="w-full min-h-11 px-3 py-2 text-left flex items-center gap-3">
+                  <span className="flex-1 min-w-0">
+                    <span className="font-medium">{t.destination}</span>
+                    <span className="block text-xs text-slate-500">{day(t.out_at)}{t.closed_at ? ` – ${day(t.closed_at)}` : " · open"} · {items(t.items)}</span>
+                  </span>
+                  {t.missing > 0 && <span className="text-sm text-red-700">{t.missing} Missing</span>}
+                  {t.written_off > 0 && <span className="text-sm text-slate-600">{t.written_off} written off</span>}
+                  <span aria-hidden="true" className="text-slate-400">›</span>
+                </button>
               </li>
             ))}
           </ul>
@@ -286,6 +338,14 @@ export default function Scan() {
           {step === "out" ? "Check out" : step === "add" ? "Add to Trip" : step === "verify" ? "Finish verification" : "Confirm return"}
         </button>
       )}
+      {tab === "scan" && step === "in" && codes.length === 0 && (() => {
+        const notBack = trip!.items.filter((i) => i.status === "checked_out").length;
+        return notBack > 0 && (
+          <button type="button" disabled={busy} onClick={() => reportNotBack(notBack)} className="w-full min-h-11 rounded-lg border border-red-700 text-red-800 disabled:opacity-40">
+            Not brought back: report {items(notBack)} as Missing
+          </button>
+        );
+      })()}
 
       <nav aria-label="Sections" className="fixed bottom-0 inset-x-0 bg-white border-t pb-[env(safe-area-inset-bottom)]">
         <div className="max-w-md mx-auto grid grid-cols-4">

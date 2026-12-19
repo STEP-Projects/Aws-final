@@ -38,8 +38,8 @@ src/
     db.ts                  pg Pool (one per process) + tx() transaction helper
     auth.ts                JWT session cookie (jose), getSession(), guard(...roles)
     login-limit.ts         limits sign-in attempts per email and IP (table login_attempts)
-    trips.ts               Trip lifecycle: openTrips, checkOut, addToTrip, verify, returnItems, writeOff
-    history.ts             findMovements: Movements for the history screens (who may see whose)
+    trips.ts               Trip lifecycle: openTrips, checkOut, addToTrip, verify, returnItems, reportMissing, writeOff
+    history.ts             findMovements, findTrips, findTrip: Movements and Trip history (who may see whose)
     items.ts               findItems({ barcode?, status? }) + the Item type
     s3.ts                  presigned PUT (upload) and GET (view) URLs for item photos
     api.ts                 browser side: api<T>() fetch helper, useMe(), logout()
@@ -76,6 +76,9 @@ src/
 | `POST /api/checkout` | employee, inventory_manager | `{ barcodes, destination, due_at }`: start a Trip (201); `{ barcodes, trip_id }`: add forgotten Items before Verify (200). 409 `{ unknown, unavailable }`, 409 when a Trip is already open or already verified, 404 if not my open Trip | `checkOut`, `addToTrip` |
 | `POST /api/verify` | employee, inventory_manager | Verify a Trip: unscanned Items → Missing (404 if not my open Trip) | `verify` |
 | `POST /api/checkin` | employee, inventory_manager | Return Items with a condition; closes finished Trips | `returnItems` |
+| `POST /api/missing` | employee, inventory_manager | end of Return: `{ trip_id }` → my Trip's Items not brought back become Missing, `{ missing }`; 404 if not my open Trip | `reportMissing` |
+| `GET /api/trips` | signed in | my Trips, newest first, with Item / Missing / written-off counts (scan History) | `findTrips` |
+| `GET /api/trips/[id]` | signed in (own Trip; inventory_manager, management, admin any) | one Trip with what became of each Item; 404 otherwise | `findTrip` |
 | `POST /api/writeoff` | inventory_manager | Write-off a Missing Item after compensation: `{ barcode, notes }` → `{ trip_closed }`, 404 if not Missing | `writeOff` |
 | `GET /api/dashboard` | inventory_manager, management | counts + out/overdue/missing lists | `findItems` |
 | `GET /api/history?barcode=&mine=1` | signed in (inventory_manager, management, admin see everyone's; any other role only its own; `mine=1` = only mine) | last 200 Movements, newest first | `findMovements` |
@@ -90,7 +93,7 @@ Where a route builds its response from a lib function or an object literal, `sat
 | Page | Who | Talks to |
 |---|---|---|
 | `/login` | anyone | `POST /api/auth/login` |
-| `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / Stock (free vs out and who has it, by Category, with search) / My items / History | items/[barcode], checkout, verify, checkin, history |
+| `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / Stock (free vs out and who has it, by Category, with search) / My items / History (my Trips; tap one for its Items) | items, items/[barcode], checkout, verify, checkin, missing, trips, trips/[id] |
 | `/admin` | inventory_manager, admin, management (management is read-only: no add buttons) | dashboard, items, categories, history, upload |
 | `/admin/labels` | signed in | items |
 

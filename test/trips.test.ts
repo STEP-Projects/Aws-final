@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AST, BOB, EVE, reset } from "./db.ts";
 
 const { pool } = await import("../src/lib/db.ts");
-const { addToTrip, checkOut, openTrips, returnItems, verify, writeOff } = await import("../src/lib/trips.ts");
+const { addToTrip, checkOut, openTrips, reportMissing, returnItems, verify, writeOff } = await import("../src/lib/trips.ts");
 
 const DUE = "2030-01-01T10:00:00Z";
 const status = async (n: number) => (await pool.query("SELECT status, condition FROM items WHERE barcode=$1", [AST(n)])).rows[0];
@@ -165,4 +165,23 @@ test("write-off keeps the Trip open while other Items are still out", async () =
   await verify(EVE, 1, [AST(1)]);
   assert.deepEqual(await writeOff(BOB, AST(2), "paid"), { ok: true, trip_closed: false });
   assert.equal((await openTrips(EVE))[0].items.length, 1);
+});
+
+test("Items not brought back at Return can be reported Missing, then written off", async () => {
+  await checkOut(EVE, { barcodes: [AST(1), AST(2), AST(3)], destination: "Hall B", due_at: DUE });
+  await verify(EVE, 1, [AST(1), AST(2)]); // AST-3 Missing at Verify
+  await returnItems(EVE, [AST(1)], "good"); // AST-2 seen at Verify but not brought back
+
+  assert.deepEqual(await reportMissing(BOB, 1), { ok: false }, "only the Trip's employee");
+  await checkOut(BOB, { barcodes: [AST(4)], destination: "Hall C", due_at: DUE });
+  assert.deepEqual(await reportMissing(BOB, 2), { ok: false }, "not before Verify: it must not skip Verify");
+  assert.equal((await status(4)).status, "checked_out");
+  assert.deepEqual(await reportMissing(EVE, 1), { ok: true, missing: [AST(2)] }, "already Missing Items are left alone");
+  assert.equal((await status(2)).status, "missing");
+  assert.deepEqual((await movements()).at(-1), { barcode: AST(2), type: "missing", location: "Office", condition: null, trip_id: 1 });
+  assert.equal((await openTrips(EVE)).length, 1, "the Trip stays open while Items are Missing");
+
+  await returnItems(EVE, [AST(3)], "damaged"); // one turns up after all
+  await writeOff(BOB, AST(2), "paid");
+  assert.deepEqual(await openTrips(EVE), []);
 });

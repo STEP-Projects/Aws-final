@@ -20,6 +20,7 @@ export type VerifyResult =
   | { ok: false };
 export type ReturnResult = { returned: number; skipped: string[] };
 export type WriteOffResult = { ok: true; trip_closed: boolean } | { ok: false };
+export type ReportMissingResult = { ok: true; missing: string[] } | { ok: false };
 
 export type MovementType = "checkout" | "verified" | "missing" | "checkin" | "written_off";
 
@@ -139,6 +140,28 @@ export function verify(userId: number, tripId: number, barcodes: string[]): Prom
     await mark(found, "checked_out", "verified"); // a previously Missing Item that turns up is restored
     await mark(missing, "missing", "missing");
     return { ok: true, found: found.length, missing, unexpected };
+  });
+}
+
+/** End of Return: Items of the employee's open Trip that were not brought back become Missing, so a manager sees them (and can write them off). Already Missing ones are left as they are. */
+export function reportMissing(userId: number, tripId: number): Promise<ReportMissingResult> {
+  return tx(async (c) => {
+    // Trip, then Items, like Verify; a clash with a Return is a Postgres deadlock error, not bad data
+    const { rows: trip } = await c.query("SELECT 1 FROM trips WHERE id=$1 AND user_id=$2 AND closed_at IS NULL FOR UPDATE", [tripId, userId]);
+    if (!trip[0]) return { ok: false };
+    const { rows: v } = await c.query(`SELECT ${VERIFIED} AS verified FROM trips t WHERE t.id=$1`, [tripId]);
+    if (!v[0].verified) return { ok: false }; // only at Return, after Verify: it must not be a way to skip Verify
+    const { rows } = await c.query(
+      `SELECT i.id, i.barcode FROM trip_items ti JOIN items i ON i.id = ti.item_id
+       WHERE ti.trip_id=$1 AND ti.returned_at IS NULL AND i.status='checked_out' FOR UPDATE OF i`,
+      [tripId],
+    );
+    if (rows.length) {
+      const ids: number[] = rows.map((r) => r.id);
+      await c.query("UPDATE items SET status='missing' WHERE id = ANY($1)", [ids]);
+      await recordMovements(c, { itemIds: ids, userId, tripIds: ids.map(() => tripId), type: "missing", location: "Office" });
+    }
+    return { ok: true, missing: rows.map((r) => r.barcode) };
   });
 }
 

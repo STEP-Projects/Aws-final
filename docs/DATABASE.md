@@ -121,7 +121,7 @@ Composite primary key `(trip_id, item_id)`: an Item appears once per Trip. Over 
 | `user_id` | int | **FK → users.id**: who did it |
 | `trip_id` | int | **FK → trips.id**, nullable (every current type has a Trip) |
 | `type` | text | CHECK: `checkout`, `verified`, `missing`, `checkin` (`checkin` = Return), `written_off` (notes = compensation paid) |
-| `location` | text | destination for checkout/verify, `'Office'` for Return and Write-off |
+| `location` | text | destination for checkout/verify, `'Office'` for Return, Write-off and Missing reported at Return |
 | `condition` | text | only on `checkin` |
 | `notes` | text | optional on `checkin`; on `written_off`, the compensation paid (required) |
 | `at` | timestamptz | default now(); index `movements_at` for newest-first history |
@@ -158,6 +158,7 @@ These are kept by [`src/lib/trips.ts`](../src/lib/trips.ts), the only code that 
 3. **Verify**: scanned items on the Trip become `checked_out` (a `missing` one comes back), unscanned ones become `missing`. Each gets a `verified` or `missing` movement.
 4. **Return**: sets `returned_at`, `status = 'available'`, the condition, writes a `checkin` movement, then closes the Trip if none of its items is still out. A `missing` item can be Returned.
 4a. **Write-off** (`writeOff`, inventory_manager/admin): only a `missing` item on an open Trip. Sets `returned_at`, `status = 'lost'`, writes a `written_off` movement by the manager with the compensation note, then closes the Trip like Return.
+4b. **Not brought back** (`reportMissing`, the Trip's own employee): at the end of Return, the Trip's `checked_out` items that are still out become `missing` with a `missing` movement at `'Office'`. Already Missing ones are untouched; the Trip stays open.
 5. **One movement per item per change**, written in the same transaction as the change.
 
 ## Lifecycle of an Item
@@ -166,7 +167,7 @@ These are kept by [`src/lib/trips.ts`](../src/lib/trips.ts), the only code that 
 stateDiagram-v2
     [*] --> available: item created
     available --> checked_out: Check out
-    checked_out --> missing: Verify, not scanned
+    checked_out --> missing: Verify, not scanned / not brought back at Return
     missing --> checked_out: Verify, scanned again
     checked_out --> available: Return
     missing --> available: Return
