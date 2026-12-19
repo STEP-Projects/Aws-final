@@ -25,7 +25,7 @@ node --env-file=.env.local scripts/setup-db.mjs
 npm run dev                     # http://localhost:3000
 ```
 
-Demo logins (password `password123`): `employee@demo.com`, `manager@demo.com`, `admin@demo.com`, `management@demo.com`.
+Demo logins (password `password123`): `employee@demo.com`, `manager@demo.com`, `admin@demo.com`.
 
 ## Checks
 

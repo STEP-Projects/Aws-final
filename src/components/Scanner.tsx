@@ -38,7 +38,7 @@ export default function Scanner({ onScan }: { onScan: (code: string) => void }) 
         className="flex gap-2"
       >
         <label htmlFor="barcode" className="sr-only">Barcode</label>
-        <input id="barcode" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type barcode e.g. AST-000001" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done" className="flex-1 border rounded px-3 py-2" />
+        <input id="barcode" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type barcode e.g. AST-000001" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done" className="flex-1 min-w-0 border rounded px-3 py-2" />
         <button type="submit" className="px-4 rounded bg-slate-800 text-white">Add</button>
       </form>
     </div>

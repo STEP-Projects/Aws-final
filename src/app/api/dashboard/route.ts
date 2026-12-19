@@ -2,10 +2,10 @@ import { pool } from "@/lib/db";
 import { guard } from "@/lib/auth";
 import { findItems, type Item } from "@/lib/items";
 
-export type Dashboard = { available: number; checked_out: number; missing: number; out: Item[]; overdue: Item[]; missing_items: Item[] };
+export type Dashboard = { available: number; checked_out: number; missing: number; lost: number; out: Item[]; overdue: Item[]; missing_items: Item[] };
 
 export async function GET() {
-  const s = await guard("inventory_manager", "management");
+  const s = await guard("inventory_manager");
   if (s instanceof Response) return s;
   const [counts, out, missing] = await Promise.all([
     pool.query("SELECT status, count(*)::int AS n FROM items GROUP BY status"),
@@ -18,6 +18,7 @@ export async function GET() {
     available: by.available ?? 0,
     checked_out: by.checked_out ?? 0,
     missing: by.missing ?? 0,
+    lost: by.lost ?? 0,
     out,
     overdue: out.filter((r) => r.overdue),
     missing_items: missing,

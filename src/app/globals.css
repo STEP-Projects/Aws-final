@@ -21,3 +21,20 @@
     min-inline-size: var(--target-size);
   }
 }
+
+/* Phones: nothing may make the page wider than the screen (on iPhones that let the whole screen slide sideways
+   and made the sticky bars look broken). clip, not hidden: hidden would turn off position: sticky. */
+html, body {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+@layer base {
+  input, select, textarea { max-width: 100%; }
+  /* iOS Safari gives date inputs a fixed width that ignores w-full, and no height while empty */
+  input[type="date"], input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-height: 2.75rem;
+  }
+}

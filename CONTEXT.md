@@ -18,24 +18,27 @@ Employees take company equipment (cameras, batteries, tripods...) to events. Eac
 - Raw SQL with `pg` (no ORM). Auth = signed JWT in an httpOnly cookie (`jose`), passwords hashed with `bcryptjs`.
 - Barcodes: each physical unit gets its own `AST-000123`, Code128, scanned with `@zxing/browser`, drawn with `jsbarcode`.
 - **All Item status changes go through `src/lib/trips.ts`.** Screens read Items through `findItems()` in `src/lib/items.ts`; the only other reads of `items` are inside `trips.ts` transactions and the dashboard, category and history counts/joins.
-- **Light theme only** (no dark palette yet). **No write-off** for Missing Items yet (see next tasks).
+- **Light theme only** (no dark palette yet).
+- **Write-off after compensation** (Dec 19, 2026, the user's decision): once the employee has paid for a Missing Item, an inventory manager or admin writes it off from the dashboard (status `lost`, note = what was paid); that lifts the block on their next Check out.
 - **The scan screen keeps its state in `useState`, on purpose.** An architecture review suggested a reducer and deleting the client's "must be Available" check; rejected because that check gives instant feedback per scan from the status the server just returned (the server's 409 only comes at submit), and the screen has a single caller. Don't re-suggest it unless the screen gets a second caller.
+- **One open Trip per employee, in order: Check out → (add forgotten Items) → Verify → Return.** The scan screen picks the step from the open Trip; there is no going back. Enforced in `src/lib/trips.ts` (Dec 19, 2026, at the user's request).
 - **Next.js 16 differs from older versions.** Read `node_modules/next/dist/docs/` before using a Next API (`params` and `cookies()` are async; `cacheComponents` is on).
 
 ## Roles
 | Role | Can |
 |---|---|
 | employee | Check out, Verify, Return (`/scan`) |
-| inventory_manager | the above, plus add Categories and Items, print labels, dashboard, history |
-| management | read-only dashboard and history |
-| admin | everything |
+| inventory_manager (manager) | the above, plus add Categories and Items, print labels, dashboard, history, write-off; sees every employee, creates employee accounts, restricts an employee from Check out (e.g. until compensation is paid), deactivates employee accounts |
+| admin | everything, and creates/deactivates manager accounts too |
+
+The old read-only `management` role was removed (Dec 19, 2026, the user's decision).
 
 ## Run it locally
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill it in (local Postgres: `DATABASE_SSL=false`, `AUTH_SECRET` = `openssl rand -hex 32`).
 3. `node --env-file=.env.local scripts/setup-db.mjs` (tables, demo users, demo items)
 4. `npm run dev`, open http://localhost:3000
-5. Demo logins, password `password123`: `employee@demo.com`, `manager@demo.com`, `admin@demo.com`, `management@demo.com`
+5. Demo logins, password `password123`: `employee@demo.com`, `manager@demo.com`, `admin@demo.com`
 6. Tests: create an empty database whose name ends in `_test`, then
    `TEST_DATABASE_URL=postgres://postgres@localhost:5432/assets_test npm test`
    (it wipes and reseeds that database for every test and refuses any other name).
@@ -49,7 +52,9 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 15 integration tests (`npm test`)
 - [x] Everything above merged to `main` (PR #1 UI pass, PR #2 refactor + tests)
 - [ ] AWS: RDS, S3, Amplify (task 1 below; then the checklist in "Not checked yet")
-- [ ] Tested on a real phone over HTTPS
+- [x] Scan screen as a step flow (Check out → Verify → Return) with a bottom bar Scan / Stock / My items / History and product photos (Stock: how many of each Item are free, who has the rest, by Category, with search; labels show photos; History (employees: their own Trips; admin History tab: everyone's): tap a Trip for what became of each Item, red = Missing/written off, yellow = damaged, green = all good; Return can report Items not brought back as Missing); one open Trip per employee (branch `feat/one-open-trip-scan-bar`)
+- [x] Add Item: type any Category (new ones are created), take one photo per unit, each unit gets its own barcode; "Print these labels" prints just the new ones
+- [x] Tested on a real phone over HTTPS (Docker on the local network, Dec 19, 2026): scanning, the step flow and the screen no longer sliding sideways are OK. Still to do on the Amplify URL (task 2)
 - [ ] Demo script and slides
 
 ## Next tasks (in priority order)
@@ -65,11 +70,11 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 3. **Demo script + slides** for Dec 21: 5 minutes, show the problem, the scan flow on a phone, the dashboard catching a missing Item, the AWS architecture. **Done when:** rehearsed once within 5 minutes.
 4. **CI**: GitHub Actions workflow running `npx tsc --noEmit`, `npx eslint src test`, `npm run build` and `npm test` (with a `postgres` service container and `TEST_DATABASE_URL=.../assets_test`) on every PR. **Done when:** a PR shows a green check.
 5. **Pin the RDS TLS certificate**: `src/lib/db.ts` uses `rejectUnauthorized: false`, so someone in the network path could pose as the database (the Dec 19 security check left this open: it needs testing against the real RDS). Load the AWS RDS CA bundle instead. **Done when:** the app connects to RDS with `rejectUnauthorized: true`.
-6. **User management**: there is no screen to add or remove users or change a password; users only come from `scripts/setup-db.mjs`. Add an admin-only Users tab + `POST /api/users`. **Done when:** an admin can add an employee who can then sign in.
+6. ~~**User management**~~ Done: Admin → People (`src/lib/users.ts`, `/api/users`): create accounts, restrict an employee from Check out, deactivate instead of delete. Still open: no screen to change a password (`scripts/set-password.mjs`). An existing database needs `scripts/setup-db.mjs` run once more.
 7. ~~**Login rate limiting**~~ Done: more than 5 attempts per email or 50 per IP in 15 minutes get `429` (`src/lib/login-limit.ts`, table `login_attempts`). An existing database needs `scripts/setup-db.mjs` run once more.
-8. **Write-off for lost Items**: a Missing Item that never comes back keeps its Trip open forever. Needs a decision first (new status `lost`? who may do it?), then a change in `src/lib/trips.ts` + `GLOSSARY.md` + `docs/DATABASE.md` + tests.
+8. ~~**Write-off for lost Items**~~ Done: Dashboard → Missing items → "Write off (paid)" (`writeOff` in `src/lib/trips.ts`, `POST /api/writeoff`). An existing database needs `scripts/setup-db.mjs` run once more. Still open: no way to bring back a Lost Item that turns up.
 9. **Edit or retire Items**: no way to fix a typo in an Item name or take a broken Item out of use.
-10. **Small things**: admin tab in the URL (`?tab=`) so reload/back keeps it; history shows only the last 200 Movements (no paging); delete template leftovers in `public/` (`file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg`); delete the merged remote branches `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode`.
+10. **Small things**: admin tab in the URL (`?tab=`) so reload/back keeps it; history shows only the last 200 Trips (no paging); delete template leftovers in `public/` (`file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg`); delete the merged remote branches `fix/admin-stale-data`, `fix/a11y-forms`, `fix/scanner-strict-mode`.
 
 ## Rules for people and AI tools working on this repo
 - **Never commit to `main`.** Make a branch (`fix/...`, `feat/...`, `docs/...`), open a PR.
@@ -83,7 +88,7 @@ Each task: what to do, and how you know it's done. Take one, make a branch, open
 - **Don't re-debate the decisions above**; if one really must change, say why in the PR.
 
 ## How it was tested
-- `npm test`: 15 integration tests on real Postgres: login limit (per email, per IP, parallel attempts, window, reset), Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
+- `npm test`: 30 integration tests on real Postgres: accounts (who creates whom, unique emails, who sees whom), restricted employees (no Check out or adding, Return still works), deactivation (who may, never yourself), adding Items (one barcode and photo per unit, typed Category reused or created), Items not brought back at Return reported Missing, Trip history (own Trips only, outcome per Item), Write-off (only Missing Items, closes the Trip and lifts the block, keeps it open while other Items are out, shows in the employee's history), one open Trip per employee (incl. two Check outs at once), adding forgotten Items before but not after Verify (incl. Verify and add at the same moment), employees see only their own history, login limit (per email, per IP, parallel attempts, window, reset), Check out (incl. two people checking out the same Item at once), all-or-nothing rejection, Verify/Missing/restore, someone else's or a closed Trip, Return closing the Trip, `findItems` filters, overdue and signed photo URLs.
 - End to end in a browser (Playwright + Brave headless, fake camera) against the production build: login, check out, unknown and already-out scans, 409 body, 403 for employees on the dashboard, Verify with a Missing Item, dashboard counts, history, Return of a Missing Item as damaged, Trip closing. That script isn't in the repo (it would need `playwright-core` as a dev dependency).
 - UI checked at 375, 640 and 1280 px, light and dark system settings, touch emulation: dark-mode phones showed white-on-white text (fixed by going light only), admin scrolled sideways on phones, low contrast, small touch targets; all fixed in PR #1.
 - **Not tested yet:** see the next section.
@@ -100,6 +105,8 @@ Everything below was impossible to test without the AWS account or a phone. Tick
 - [ ] **Security headers survive Amplify.** *Check:* `curl -sI https://main.<id>.amplifyapp.com/login` shows `X-Frame-Options: DENY`, `Strict-Transport-Security` and `Content-Security-Policy: frame-ancestors 'none'`; `curl -sI .../api/me` shows `Cache-Control: no-store`.
 - [ ] **Real phones** (task 2): Android Chrome and iPhone Safari on the Amplify URL: install to home screen, the camera starts (the new `Permissions-Policy: camera=(self)` must not block it), scan a printed label, run Check out → Verify → Return.
 - [ ] **RDS certificate** (task 5): only after everything above works, pin the AWS RDS CA bundle in `src/lib/db.ts` and confirm the app still connects. Don't do this right before the demo: a mistake cuts the app off from its database.
+- [ ] **Sticky action bar on phones**: the bottom action bar (Check out / Verify / Return button) should sit right on top of the bottom menu at every width. The automatic check at 320-440 px could not find the bar, so it is unconfirmed. *Check:* on a phone, scroll a long Check out list; the button stays just above Scan / Stock / My items / History.
+- [ ] **Reactivating an account**: a deactivated account that is reactivated within 12 hours gets its old sign-in back (the session cookie lasts 12 h). *Check:* decide if that's acceptable; if not, add a `deactivated_at` column and reject sessions issued before it.
 - [ ] **Docker on a real server** (optional, DEPLOY.md B): a domain gets a real certificate; phones on a lab network accept the self-signed one and the camera starts.
 
 ## Known shortcuts

@@ -60,7 +60,6 @@ node --env-file=.env.rds scripts/setup-db.mjs
 node --env-file=.env.rds scripts/set-password.mjs admin@demo.com '<new password>'
 node --env-file=.env.rds scripts/set-password.mjs manager@demo.com '<new password>'
 node --env-file=.env.rds scripts/set-password.mjs employee@demo.com '<new password>'
-node --env-file=.env.rds scripts/set-password.mjs management@demo.com '<new password>'
 ```
 
 ### A2. Create the photo bucket (S3)
@@ -202,6 +201,7 @@ cat > .env <<EOF
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 AUTH_SECRET=$(openssl rand -hex 32)
 SITE_ADDRESS=192.168.1.50
+DEFAULT_SNI=192.168.1.50
 EOF
 docker compose up -d --build                       # first build takes a few minutes
 docker compose exec app node scripts/setup-db.mjs  # tables + demo users + demo items
@@ -217,6 +217,8 @@ Then open `https://<SITE_ADDRESS>`. `.env` is git-ignored, so it never gets comm
 | a domain, e.g. `assets.example.com` | real (Let's Encrypt), automatic | the domain's DNS points to this machine and ports 80/443 are open to the internet |
 | the machine's LAN IP, e.g. `192.168.1.50` | self-signed (Caddy's own) | a lab or classroom network |
 | `localhost` | self-signed | trying it on the machine itself |
+
+Opening the site by IP? Also add `DEFAULT_SNI=<that IP>` to `.env`: browsers send no server name for an IP address, so Caddy needs to know which certificate to hand out (without it the connection fails with a TLS "internal error").
 
 With a self-signed certificate, every browser shows a warning once. Accept it ("Advanced" → "Proceed"). If a phone's camera still won't start, install Caddy's root certificate on the phone so it trusts the site:
 ```bash

@@ -13,11 +13,11 @@ A kind of **Item**, such as Camera or Battery.
 _Avoid_: type, group
 
 **Trip**:
-One employee taking a set of **Items** to one destination, with a due date. Open until every one of its **Items** is **Returned**.
+One employee taking a set of **Items** to one destination, with a due date. Open until every one of its **Items** is **Returned**. An employee has at most one open **Trip**, and it runs in order: **Check out**, **Verify**, **Return**.
 _Avoid_: booking, loan, checkout (as a noun)
 
 **Check out**:
-Starting a **Trip**: the employee scans the **Items** they take. Only **Available** **Items** can be checked out.
+Starting a **Trip**: the employee scans the **Items** they take. Only **Available** **Items** can be checked out. Refused while the employee still has an open **Trip**. Until its first **Verify**, forgotten **Items** can be added to the open **Trip**, under the same rules.
 _Avoid_: borrow, issue
 
 **Verify**:
@@ -28,8 +28,12 @@ _Avoid_: audit, stocktake
 Back at the office, scanning an **Item** ends its part in the **Trip** and makes it **Available** again, recording its condition.
 _Avoid_: check-in (the stored **Movement** type is still `checkin`)
 
+**Write-off**:
+After the employee has paid compensation for a **Missing** **Item**, an inventory manager or admin writes it off: it becomes **Lost**, leaves its **Trip** (closing it if nothing else is out), and the employee can **Check out** again. The note records what was paid.
+_Avoid_: delete, retire
+
 **Movement**:
-One entry in the append-only history of an **Item**: who, when, where, and which of **Check out**, **Verify**, **Missing** or **Return** happened.
+One entry in the append-only history of an **Item**: who, when, where, and which of **Check out**, **Verify**, **Missing**, **Return** or **Write-off** happened.
 _Avoid_: log entry, event, transaction
 
 ### Item status
@@ -41,5 +45,18 @@ In the office and free to **Check out**.
 On an open **Trip** and seen at the last **Verify**, if any.
 
 **Missing**:
-Not seen at the last **Verify**. Still belongs to its **Trip** until **Returned**; there is no write-off.
+Not seen at the last **Verify**, or reported as not brought back at the end of **Return**. Still belongs to its **Trip** until **Returned** or written off (**Write-off**); until then the employee can't **Check out** again.
 _Avoid_: lost
+
+**Lost**:
+Written off after compensation was paid (**Write-off**). On no **Trip**, and can't be checked out.
+
+## Accounts
+
+**Restricted**:
+An employee a manager has blocked from **Check out** (and from adding Items), for example until they pay compensation for a **Lost** **Item**. They can still sign in to **Verify** and **Return**. A manager lifts it.
+_Avoid_: banned, blocked
+
+**Deactivated**:
+An account that can't sign in, used instead of deleting it so its **Trips** and history stay. A manager deactivates employees, an admin also managers. It can be reactivated (a sign-in from before, under 12 hours old, then works again).
+_Avoid_: deleted

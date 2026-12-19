@@ -12,3 +12,6 @@ export const putUrl = (key: string, type: string) =>
 
 export const getUrl = (key: string) =>
   getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 3600 });
+
+/** Signed URL for an Item photo, or null when there is none or S3 is off. */
+export const photoUrl = async (key: string | null) => (key && s3Enabled() ? getUrl(key) : null);

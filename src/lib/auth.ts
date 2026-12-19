@@ -1,7 +1,8 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { isActive } from "./users.ts";
 
-export type Role = "employee" | "inventory_manager" | "admin" | "management";
+export type Role = "employee" | "inventory_manager" | "admin";
 export type Session = { id: number; name: string; role: Role };
 
 const key = () => {
@@ -39,6 +40,7 @@ export async function getSession(): Promise<Session | null> {
 export async function guard(...roles: Role[]): Promise<Session | Response> {
   const s = await getSession();
   if (!s) return Response.json({ error: "Not signed in" }, { status: 401 });
+  if (!(await isActive(s.id))) return Response.json({ error: "This account is deactivated" }, { status: 401 });
   if (roles.length && s.role !== "admin" && !roles.includes(s.role))
     return Response.json({ error: "Not allowed" }, { status: 403 });
   return s;

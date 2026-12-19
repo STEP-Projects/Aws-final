@@ -38,13 +38,17 @@ src/
     db.ts                  pg Pool (one per process) + tx() transaction helper
     auth.ts                JWT session cookie (jose), getSession(), guard(...roles)
     login-limit.ts         limits sign-in attempts per email and IP (table login_attempts)
-    trips.ts               Trip lifecycle: openTrips, checkOut, verify, returnItems
+    trips.ts               Trip lifecycle: openTrips, checkOut, addToTrip, verify, returnItems, reportMissing, writeOff
+    history.ts             findMovements, findTrips, findTrip: Movements and Trip history (who may see whose)
+    users.ts               accounts: listPeople, createUser, setRestricted, setDeactivated, isActive (checked by guard() on every request)
     items.ts               findItems({ barcode?, status? }) + the Item type
     s3.ts                  presigned PUT (upload) and GET (view) URLs for item photos
     api.ts                 browser side: api<T>() fetch helper, useMe(), logout()
   components/
     Scanner.tsx            camera barcode scanner (@zxing/browser) + typed fallback
     RegisterSW.tsx         registers public/sw.js
+    TripHistory.tsx        History on both screens: Trip list (red Missing/written off, yellow damaged, green all good) → one Trip's Items
+    ItemRow.tsx            Thumb + Row: an Item with its photo in a list
   app/
     layout.tsx             <html>, fonts, viewport (light colour scheme), PWA meta
     globals.css            Tailwind + touch-target minimums
@@ -67,16 +71,23 @@ src/
 | `POST /api/auth/logout` | anyone | delete the cookie | |
 | `GET /api/me` | signed in | who am I (`{ id, name, role }`) | `guard` |
 | `GET /api/items?status=` | signed in | all Items, newest first, with holder, overdue, photo URL | `findItems` |
-| `POST /api/items` | inventory_manager | create `quantity` Items, each with its own barcode | SQL in route |
+| `POST /api/items` | inventory_manager | `{ name, category, quantity, photo_keys }`: `quantity` Items, each with its own barcode and its own photo (one key per unit, required when S3 is on); `category` is typed: reused in any letter case, or created | `addItems` |
 | `GET /api/items/[barcode]` | signed in | one Item (used when scanning), 404 if unknown | `findItems` |
 | `GET /api/categories` | signed in | categories with item counts | SQL in route |
 | `POST /api/categories` | inventory_manager | add a category (409 if the name exists) | SQL in route |
-| `GET /api/checkout` | signed in | my open Trips with the Items still out (Verify screen) | `openTrips` |
-| `POST /api/checkout` | employee, inventory_manager | Check out: start a Trip (201), or 409 `{ unknown, unavailable }` | `checkOut` |
+| `GET /api/checkout` | signed in | my open Trips with the Items still out, `verified` and photo URLs (scan screen) | `openTrips` |
+| `POST /api/checkout` | employee, inventory_manager | `{ barcodes, destination, due_at }`: start a Trip (201); `{ barcodes, trip_id }`: add forgotten Items before Verify (200). 409 `{ unknown, unavailable }`, 409 when a Trip is already open or already verified, 404 if not my open Trip | `checkOut`, `addToTrip` |
 | `POST /api/verify` | employee, inventory_manager | Verify a Trip: unscanned Items → Missing (404 if not my open Trip) | `verify` |
 | `POST /api/checkin` | employee, inventory_manager | Return Items with a condition; closes finished Trips | `returnItems` |
-| `GET /api/dashboard` | inventory_manager, management | counts + out/overdue/missing lists | `findItems` |
-| `GET /api/history?barcode=` | inventory_manager, management | last 200 Movements, newest first | SQL in route |
+| `POST /api/missing` | employee, inventory_manager | end of Return: `{ trip_id }` → my Trip's Items not brought back become Missing, `{ missing }`; 404 if not my open Trip | `reportMissing` |
+| `GET /api/trips?all=1` | signed in | my Trips, newest first, with Item / Missing / written-off / damaged counts; `all=1` = everyone's, for inventory_manager, admin only | `findTrips` |
+| `GET /api/trips/[id]` | signed in (own Trip; inventory_manager, admin any) | one Trip with what became of each Item; 404 otherwise | `findTrip` |
+| `POST /api/writeoff` | inventory_manager | Write-off a Missing Item after compensation: `{ barcode, notes }` → `{ trip_closed }`, 404 if not Missing | `writeOff` |
+| `GET /api/users` | inventory_manager | People: admins see everyone, managers see employees, with open Trip, Items out, Missing, restricted, deactivated | `listPeople` |
+| `POST /api/users` | inventory_manager | create an account `{ name, email, role, password }`: managers → employee only, admins → manager or employee; 409 if the email exists | `createUser` |
+| `POST /api/users/[id]` | inventory_manager | `{ restricted }`: block an employee from Check out, or lift it; `{ deactivated }`: account can't sign in, or reactivate (same who-manages-whom rule, never yourself) | `setRestricted`, `setDeactivated` |
+| `GET /api/dashboard` | inventory_manager | counts + out/overdue/missing lists | `findItems` |
+| `GET /api/history?barcode=&mine=1` | signed in (inventory_manager, admin see everyone's; any other role only its own; `mine=1` = only mine) | last 200 Movements, newest first (no screen uses it since History became Trip-based) | `findMovements` |
 | `POST /api/upload` | inventory_manager | presigned S3 PUT URL for a photo (501 if `S3_BUCKET` is empty) | `putUrl` |
 
 Every route whose response a page reads **exports that response's type** (for example `Dashboard` in `api/dashboard/route.ts`, `ReturnResponse` in `api/checkin/route.ts`; Item lists use `Item` from `src/lib/items.ts`), and pages import it with `import type`. `api()` returns `unknown` unless you name the type, so renaming a field breaks `tsc` instead of the page.
@@ -88,9 +99,9 @@ Where a route builds its response from a lib function or an object literal, `sat
 | Page | Who | Talks to |
 |---|---|---|
 | `/login` | anyone | `POST /api/auth/login` |
-| `/scan` | made for employees (any signed-in user can open it) | items/[barcode], checkout, verify, checkin |
-| `/admin` | inventory_manager, admin, management (management is read-only: no add buttons) | dashboard, items, categories, history, upload |
-| `/admin/labels` | signed in | items |
+| `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / Stock (free vs out and who has it, by Category, with search) / My items / History (my Trips; tap one for its Items) | items, items/[barcode], checkout, verify, checkin, missing, trips, trips/[id] |
+| `/admin` | inventory_manager, admin | dashboard, items, categories, trips, trips/[id], writeoff, upload, users |
+| `/admin/labels?barcodes=` | signed in | items: labels for the picked Items (reprint a worn label with the same barcode), width 30–100 mm, photo on/off |
 
 Pages are client components (`"use client"`). `useMe()` loads `/api/me` and sends the user to `/login` if there's no session.
 
@@ -98,7 +109,7 @@ Pages are client components (`"use client"`). `useMe()` loads `/api/me` and send
 
 1. Admin picks a file → `POST /api/upload` returns `{ key, url }`.
 2. The browser `PUT`s the file straight to S3 with that URL (the server never handles the bytes).
-3. `POST /api/items` saves `photo_key`.
+3. `POST /api/items` saves `photo_keys` (one per unit).
 4. `findItems` turns `photo_key` into a 1-hour signed GET URL.
 
 The bucket needs a CORS rule that allows `PUT` from the app's origin. Credentials come from the Amplify compute role, never from keys in the code.
