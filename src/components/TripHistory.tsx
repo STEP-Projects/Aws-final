@@ -57,7 +57,7 @@ export default function TripHistory({ all = false }: { all?: boolean }) {
       <button type="button" onClick={() => setPast(null)} className="min-h-11 text-sm underline">← All Trips</button>
       <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">{past.destination}</h2>
       <p className="text-sm text-slate-600">{all && `${past.employee} · `}Out {day(past.out_at)} · due {day(past.due_at)} · {past.closed_at ? `closed ${day(past.closed_at)}` : "open"}</p>
-      <ul className="bg-white rounded-lg divide-y">
+      <ul className="bg-white rounded-lg divide-y divide-slate-200 divide-slate-200">
         {past.items.map((i) => {
           const [label, cls] = itemTone(i);
           return (

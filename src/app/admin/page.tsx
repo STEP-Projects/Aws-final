@@ -50,6 +50,7 @@ export default function Admin() {
   const [files, setFiles] = useState<(File | null)[]>([null]); // one photo per unit
   const [added, setAdded] = useState<AddItemsResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]); // barcodes whose label is worn and gets reprinted
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
 
@@ -173,8 +174,20 @@ export default function Admin() {
               <a href={`/admin/labels?barcodes=${added.map((a) => a.barcode).join(",")}`} target="_blank" className="underline">Print these labels</a>
             </p>
           )}
-          <div className="flex justify-end"><a href="/admin/labels" target="_blank" className="text-sm underline">Print barcode labels</a></div>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <span className="text-sm text-slate-600">Worn label? Tick the Items, then print new ones with the same barcode.</span>
+            {picked.length > 0
+              ? <a href={`/admin/labels?barcodes=${picked.join(",")}`} target="_blank" className="min-h-11 px-4 grid place-items-center rounded bg-slate-800 text-white text-sm">Print labels ({picked.length})</a>
+              : <button type="button" disabled className="min-h-11 px-4 rounded bg-slate-800 text-white text-sm opacity-40">Print labels</button>}
+            {picked.length > 0 && <button type="button" onClick={() => setPicked([])} className="min-h-11 text-sm underline">Clear</button>}
+          </div>
           <Table caption="All items" rows={items} cols={[
+            ["id", "Print", (r) => (
+              <label className="-my-2 size-11 grid place-items-center">
+                <input type="checkbox" aria-label={`Print a new label for ${r.barcode}`} checked={picked.includes(r.barcode)}
+                  onChange={(e) => setPicked((p) => (e.target.checked ? [...p, r.barcode] : p.filter((b) => b !== r.barcode)))} className="size-5" />
+              </label>
+            )],
             ["photo_url", "Photo", (r) => (r.photo_url ? // eslint-disable-next-line @next/next/no-img-element
 <img src={r.photo_url} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
             ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],

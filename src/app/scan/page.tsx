@@ -180,7 +180,7 @@ export default function Scan() {
           <Scanner key={step} onScan={onScan} />
 
           {step === "verify" || step === "in" ? (
-            <ul className="bg-white rounded-lg divide-y">
+            <ul className="bg-white rounded-lg divide-y divide-slate-200 divide-slate-200">
               {trip?.items.map((i) => (
                 <Row key={i.barcode} name={i.name} barcode={i.barcode} photo={i.photo_url}>
                   {codes.includes(i.barcode) ? <span className="font-medium text-green-800">✓ Scanned</span>
@@ -189,7 +189,7 @@ export default function Scan() {
               ))}
             </ul>
           ) : (
-            <ul className="bg-white rounded-lg divide-y">
+            <ul className="bg-white rounded-lg divide-y divide-slate-200 divide-slate-200">
               {list.length === 0 && <li className="px-3 py-2 text-slate-500">Scan items to add them</li>}
               {list.map((i) => (
                 <Row key={i.barcode} name={i.name} barcode={i.barcode} photo={i.photo_url}>
@@ -228,7 +228,7 @@ export default function Scan() {
           {[...byCat].sort(([a], [b]) => a.localeCompare(b)).map(([c, kinds]) => (
             <section key={c} className="space-y-1">
               <h2 className="font-semibold">{c}</h2>
-              <ul className="bg-white rounded-lg divide-y">
+              <ul className="bg-white rounded-lg divide-y divide-slate-200 divide-slate-200">
                 {[...kinds].sort(([a], [b]) => a.localeCompare(b)).map(([name, items]) => {
                   const free = items.filter((i) => i.status === "available").length;
                   return (
@@ -262,7 +262,7 @@ export default function Scan() {
             <p className={`text-sm ${new Date(t.due_at) < new Date() ? "text-red-700 font-medium" : "text-slate-600"}`}>
               Return by {new Date(t.due_at).toLocaleString()} · {t.verified ? "Verified, waiting for Return" : "Not verified yet"}
             </p>
-            <ul className="bg-white rounded-lg divide-y">
+            <ul className="bg-white rounded-lg divide-y divide-slate-200 divide-slate-200">
               {t.items.map((i) => (
                 <Row key={i.barcode} name={i.name} barcode={i.barcode} photo={i.photo_url}>
                   <span className={i.status === "missing" ? "text-red-700 font-medium" : "text-slate-600"}>{i.status === "missing" ? "Missing" : "Not returned"}</span>

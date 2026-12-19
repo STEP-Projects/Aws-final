@@ -97,7 +97,7 @@ Where a route builds its response from a lib function or an object literal, `sat
 | `/login` | anyone | `POST /api/auth/login` |
 | `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / Stock (free vs out and who has it, by Category, with search) / My items / History (my Trips; tap one for its Items) | items, items/[barcode], checkout, verify, checkin, missing, trips, trips/[id] |
 | `/admin` | inventory_manager, admin, management (management is read-only: no add buttons) | dashboard, items, categories, trips, trips/[id], writeoff, upload |
-| `/admin/labels` | signed in | items |
+| `/admin/labels?barcodes=` | signed in | items: labels for the picked Items (reprint a worn label with the same barcode), width 30–100 mm, photo on/off |
 
 Pages are client components (`"use client"`). `useMe()` loads `/api/me` and sends the user to `/login` if there's no session.
 
