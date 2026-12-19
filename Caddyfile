@@ -1,4 +1,8 @@
 # A domain name gets a real Let's Encrypt certificate; an IP address or localhost gets Caddy's own (self-signed) one.
+# Phones and browsers send no SNI when opened by IP; this picks the certificate for them.
+{
+	default_sni {$DEFAULT_SNI:localhost}
+}
 {$SITE_ADDRESS} {
 	reverse_proxy app:3000
 }
