@@ -20,12 +20,14 @@ export async function POST(req: Request) {
       { error: `Too many sign-in attempts. Try again in ${WINDOW_MINUTES} minutes.` },
       { status: 429, headers: { "Retry-After": String(WINDOW_MINUTES * 60) } },
     );
-  const { rows } = await pool.query("SELECT id, name, role, password_hash FROM users WHERE email = $1", [email]);
+  const { rows } = await pool.query("SELECT id, name, role, restricted, deactivated, password_hash FROM users WHERE email = $1", [email]);
   const u = rows[0];
   const ok = await bcrypt.compare(p.data.password, u?.password_hash ?? NO_USER_HASH);
   if (!u || !ok)
     return Response.json({ error: "Wrong email or password" }, { status: 401 });
+  // only said after a correct password, so it doesn't reveal which accounts exist
+  if (u.deactivated) return Response.json({ error: "This account is deactivated. Ask a manager." }, { status: 403 });
   await clearAttempts(email);
   await setSession({ id: u.id, name: u.name, role: u.role as Role });
-  return Response.json({ id: u.id, name: u.name, role: u.role as Role } satisfies MeResponse);
+  return Response.json({ id: u.id, name: u.name, role: u.role as Role, restricted: u.restricted } satisfies MeResponse);
 }

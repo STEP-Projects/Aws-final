@@ -120,7 +120,7 @@ export default function Scan() {
     }
   }
 
-  const canSubmit = step === "out" ? list.length > 0 && !!dest.trim() && !!due : step === "add" ? list.length > 0 : step === "verify" || codes.length > 0;
+  const canSubmit = step === "out" ? !me?.restricted && list.length > 0 && !!dest.trim() && !!due : step === "add" ? list.length > 0 : step === "verify" || codes.length > 0;
   const outCount = trips?.reduce((n, t) => n + t.items.length, 0) ?? 0;
   // Stock: Items by Category, then by kind, so an employee sees how many are free and who has the rest. Lost Items don't count.
   const usable = (stock ?? []).filter((i) => i.status !== "lost");
@@ -173,7 +173,10 @@ export default function Scan() {
                 : step === "verify" ? "At the event, scan every Item you have. Unscanned Items are marked Missing."
                 : "Back at the office, scan each Item you bring back. The Trip closes when all are returned."}
             </p>
-            {step === "verify" && <button type="button" onClick={() => setAddingMode(true)} className="min-h-11 text-sm underline">Forgot something? Add Items to this Trip</button>}
+            {me?.restricted && (step === "out" || step === "verify") && (
+              <p role="alert" className="p-3 rounded text-sm bg-red-100 text-red-800">A manager has restricted you from checking out. Verify and Return still work; ask a manager to lift it.</p>
+            )}
+            {step === "verify" && !me?.restricted && <button type="button" onClick={() => setAddingMode(true)} className="min-h-11 text-sm underline">Forgot something? Add Items to this Trip</button>}
             {step === "add" && <button type="button" onClick={() => setAddingMode(false)} className="min-h-11 text-sm underline">Back to Verify</button>}
           </section>
 

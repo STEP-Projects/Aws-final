@@ -60,7 +60,6 @@ node --env-file=.env.rds scripts/setup-db.mjs
 node --env-file=.env.rds scripts/set-password.mjs admin@demo.com '<new password>'
 node --env-file=.env.rds scripts/set-password.mjs manager@demo.com '<new password>'
 node --env-file=.env.rds scripts/set-password.mjs employee@demo.com '<new password>'
-node --env-file=.env.rds scripts/set-password.mjs management@demo.com '<new password>'
 ```
 
 ### A2. Create the photo bucket (S3)

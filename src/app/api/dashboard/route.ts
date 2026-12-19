@@ -5,7 +5,7 @@ import { findItems, type Item } from "@/lib/items";
 export type Dashboard = { available: number; checked_out: number; missing: number; lost: number; out: Item[]; overdue: Item[]; missing_items: Item[] };
 
 export async function GET() {
-  const s = await guard("inventory_manager", "management");
+  const s = await guard("inventory_manager");
   if (s instanceof Response) return s;
   const [counts, out, missing] = await Promise.all([
     pool.query("SELECT status, count(*)::int AS n FROM items GROUP BY status"),

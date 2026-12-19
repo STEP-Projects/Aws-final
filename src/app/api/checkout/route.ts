@@ -28,6 +28,7 @@ const REJECTED = {
   trip_open: [409, "Finish your open Trip first: Verify, then Return"],
   no_trip: [404, "Open trip not found"],
   verified: [409, "This Trip is already verified: Items can only be added before Verify"],
+  restricted: [403, "A manager has restricted you from checking out. Verify and Return still work."],
 } as const;
 
 export async function POST(req: Request) {

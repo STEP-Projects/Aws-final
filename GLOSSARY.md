@@ -50,3 +50,13 @@ _Avoid_: lost
 
 **Lost**:
 Written off after compensation was paid (**Write-off**). On no **Trip**, and can't be checked out.
+
+## Accounts
+
+**Restricted**:
+An employee a manager has blocked from **Check out** (and from adding Items), for example until they pay compensation for a **Lost** **Item**. They can still sign in to **Verify** and **Return**. A manager lifts it.
+_Avoid_: banned, blocked
+
+**Deactivated**:
+An account that can't sign in, used instead of deleting it so its **Trips** and history stay. A manager deactivates employees, an admin also managers. It can be reactivated (a sign-in from before, under 12 hours old, then works again).
+_Avoid_: deleted

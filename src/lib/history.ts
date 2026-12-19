@@ -11,7 +11,7 @@ export type HistoryEntry = {
 };
 
 // roles that may see everyone's Movements; any other role (employee, or one added later) sees only its own
-const SEES_ALL: Role[] = ["inventory_manager", "management", "admin"];
+const SEES_ALL: Role[] = ["inventory_manager", "admin"];
 
 /** Last 200 Movements, newest first. `mine` limits anyone to their own: ones they did, or ones on their Trips (a Write-off is done by a manager). */
 export async function findMovements(viewer: { id: number; role: Role }, filter: { barcode?: string | null; mine?: boolean } = {}): Promise<HistoryEntry[]> {

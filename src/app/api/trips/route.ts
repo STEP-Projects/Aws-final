@@ -3,7 +3,7 @@ import { findTrips, type TripSummary } from "@/lib/history";
 
 export type TripsResponse = TripSummary[];
 
-// Trips, newest first: my own, or with ?all=1 everyone's for inventory_manager/management/admin (others still get their own).
+// Trips, newest first: my own, or with ?all=1 everyone's for inventory_manager/admin (others still get their own).
 export async function GET(req: Request) {
   const s = await guard();
   if (s instanceof Response) return s;

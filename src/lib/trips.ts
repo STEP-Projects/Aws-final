@@ -14,7 +14,8 @@ export type CheckOutResult =
   | { ok: false; reason: "items"; unknown: string[]; unavailable: string[] }
   | { ok: false; reason: "trip_open" } // new Trip while the employee still has an open one
   | { ok: false; reason: "no_trip" } // adding to a Trip that is not this employee's open Trip
-  | { ok: false; reason: "verified" }; // adding after Verify
+  | { ok: false; reason: "verified" } // adding after Verify
+  | { ok: false; reason: "restricted" }; // a manager restricted this employee from Check out
 export type VerifyResult =
   | { ok: true; found: number; missing: { id: number; barcode: string; name: string }[]; unexpected: string[] }
   | { ok: false };
@@ -81,7 +82,8 @@ export function checkOut(userId: number, input: { barcodes: string[]; destinatio
   const barcodes = [...new Set(input.barcodes)];
   return tx(async (c) => {
     // the employee's row lock makes two Check outs by one employee at once wait for each other
-    await c.query("SELECT 1 FROM users WHERE id=$1 FOR UPDATE", [userId]);
+    const { rows: me } = await c.query("SELECT restricted FROM users WHERE id=$1 FOR UPDATE", [userId]);
+    if (me[0]?.restricted) return { ok: false, reason: "restricted" };
     const { rows: open } = await c.query("SELECT 1 FROM trips WHERE user_id=$1 AND closed_at IS NULL LIMIT 1", [userId]);
     if (open.length) return { ok: false, reason: "trip_open" };
     const { ids, unknown, unavailable } = await lockItems(c, barcodes);
@@ -101,6 +103,8 @@ export function checkOut(userId: number, input: { barcodes: string[]; destinatio
 export function addToTrip(userId: number, tripId: number, barcodes: string[]): Promise<CheckOutResult> {
   const unique = [...new Set(barcodes)];
   return tx(async (c) => {
+    const { rows: me } = await c.query("SELECT restricted FROM users WHERE id=$1", [userId]);
+    if (me[0]?.restricted) return { ok: false, reason: "restricted" };
     // Items, then the Trip, like Return. Verify locks the other way round; a clash between the two is a Postgres deadlock error, not bad data.
     const { ids, unknown, unavailable } = await lockItems(c, unique);
     const { rows: trip } = await c.query("SELECT destination FROM trips WHERE id=$1 AND user_id=$2 AND closed_at IS NULL FOR UPDATE", [tripId, userId]);

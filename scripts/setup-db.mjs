@@ -15,7 +15,6 @@ const users = [
   ["Eve Employee", "employee@demo.com", "employee"],
   ["Ivan Inventory", "manager@demo.com", "inventory_manager"],
   ["Ada Admin", "admin@demo.com", "admin"],
-  ["Max Management", "management@demo.com", "management"],
 ];
 for (const [name, email, role] of users)
   await db.query("INSERT INTO users (name,email,password_hash,role) VALUES ($1,$2,$3,$4) ON CONFLICT (email) DO NOTHING", [name, email, hash, role]);
@@ -35,4 +34,4 @@ if (process.argv.includes("--no-demo-items") === false) {
   }
 }
 await db.end();
-console.log("DB ready. Demo logins: employee@demo.com / manager@demo.com / admin@demo.com / management@demo.com, password: password123");
+console.log("DB ready. Demo logins: employee@demo.com / manager@demo.com / admin@demo.com, password: password123");

@@ -7,10 +7,12 @@ import type { Dashboard } from "@/app/api/dashboard/route";
 import type { Category } from "@/app/api/categories/route";
 import type { UploadResponse } from "@/app/api/upload/route";
 import type { AddItemsResponse } from "@/app/api/items/route";
+import type { PeopleResponse } from "@/app/api/users/route";
+import type { Person } from "@/lib/users";
 import TripHistory from "@/components/TripHistory";
 import type { WriteOffResponse } from "@/app/api/writeoff/route";
 
-const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
+const TABS = ["Dashboard", "Items", "Categories", "History", "People"] as const;
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 // [field, header, optional render]; the field must exist on the row type, so a renamed field fails tsc
@@ -50,14 +52,17 @@ export default function Admin() {
   const [files, setFiles] = useState<(File | null)[]>([null]); // one photo per unit
   const [added, setAdded] = useState<AddItemsResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState<PeopleResponse>([]);
+  const [person, setPerson] = useState({ name: "", email: "", password: "", role: "employee" });
+  const [peopleMsg, setPeopleMsg] = useState("");
   const [picked, setPicked] = useState<string[]>([]); // barcodes whose label is worn and gets reprinted
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
 
   const load = useCallback(async () => {
     try {
-      const [d, i, c] = await Promise.all([api<Dashboard>("/api/dashboard"), api<Item[]>("/api/items"), api<Category[]>("/api/categories")]);
-      setDash(d); setItems(i); setCats(c); setErr(""); setRev((r) => r + 1);
+      const [d, i, c, p] = await Promise.all([api<Dashboard>("/api/dashboard"), api<Item[]>("/api/items"), api<Category[]>("/api/categories"), api<PeopleResponse>("/api/users")]);
+      setDash(d); setItems(i); setCats(c); setPeople(p); setErr(""); setRev((r) => r + 1);
     } catch (e) { setErr((e as Error).message); }
   }, []);
   // fetch-on-mount: load() only sets state after the requests resolve
@@ -99,6 +104,28 @@ export default function Admin() {
       const r = await api<AddItemsResponse>("/api/items", { name, category: cat, quantity: qty, photo_keys });
       setAdded(r); setName(""); setCat(""); setQuantity("1"); setFiles([null]); form.reset(); load();
     } catch (err) { setErr((err as Error).message); } finally { setBusy(false); }
+  }
+
+  async function addPerson(ev: React.FormEvent) {
+    ev.preventDefault();
+    setPeopleMsg(""); setErr("");
+    try {
+      await api("/api/users", person);
+      setPeopleMsg(`Account created for ${person.email}. Give them the first password; they sign in with it.`);
+      setPerson({ name: "", email: "", password: "", role: "employee" }); load();
+    } catch (e) { setErr((e as Error).message); }
+  }
+
+  // a restricted employee can't Check out or add Items; Verify and Return still work so equipment comes back
+  async function restrict(r: Person) {
+    if (!r.restricted && !confirm(`Restrict ${r.name} from checking out?`)) return;
+    try { await api(`/api/users/${r.id}`, { restricted: !r.restricted }); load(); } catch (e) { setErr((e as Error).message); }
+  }
+
+  // instead of deleting: the account can't sign in and its open session ends; its Trips and history stay
+  async function deactivate(r: Person) {
+    if (!r.deactivated && !confirm(`Deactivate ${r.name}? They can't sign in until reactivated. Nothing is deleted.`)) return;
+    try { await api(`/api/users/${r.id}`, { deactivated: !r.deactivated }); load(); } catch (e) { setErr((e as Error).message); }
   }
 
   async function addCat() {
@@ -193,6 +220,42 @@ export default function Admin() {
             ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],
             ["status", "Status", (r) => <span className={r.status === "missing" ? "text-red-700" : r.status === "checked_out" ? "text-blue-700" : r.status === "lost" ? "text-slate-500" : "text-green-700"}>{r.status.replace("_", " ")}</span>],
             ["condition", "Condition"], ["holder", "Holder"],
+          ]} />
+        </div>
+      )}
+
+      {tab === "People" && (
+        <div className="space-y-3">
+          <form onSubmit={addPerson} className="bg-white rounded-lg p-3 flex flex-wrap gap-2 items-end">
+            <label className="text-sm">Name<input required value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} className="block border rounded px-3 py-2" /></label>
+            <label className="text-sm">Email<input required type="email" autoComplete="off" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} className="block border rounded px-3 py-2" /></label>
+            <label className="text-sm">First password (8+)<input required minLength={8} autoComplete="new-password" value={person.password} onChange={(e) => setPerson({ ...person, password: e.target.value })} className="block border rounded px-3 py-2" /></label>
+            {me?.role === "admin" && (
+              <label className="text-sm">Role<select value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })} className="block border rounded px-3 py-2 bg-white">
+                <option value="employee">Employee</option><option value="inventory_manager">Manager</option>
+              </select></label>
+            )}
+            <button type="submit" className="min-h-11 px-4 rounded bg-slate-800 text-white">Create {person.role === "inventory_manager" ? "manager" : "employee"} account</button>
+          </form>
+          {peopleMsg && <p role="status" className="p-3 rounded bg-green-100 text-green-800 text-sm">{peopleMsg}</p>}
+          <Table caption="People" rows={people} cols={[
+            ["name", "Name"], ["email", "Email"],
+            ["role", "Role", (r) => (r.role === "inventory_manager" ? "manager" : r.role)],
+            ["destination", "Open Trip", (r) => (r.destination ? <span className={r.overdue ? "text-red-700 font-medium" : ""}>{r.destination} · due {fmt(r.due_at!)}{r.overdue && " (overdue)"}</span> : "-")],
+            ["out", "Out"],
+            ["missing", "Missing", (r) => <span className={r.missing ? "text-red-700 font-medium" : ""}>{r.missing}</span>],
+            ["restricted", "Check out", (r) => (r.role !== "employee" || r.deactivated ? "-" : (
+              <span className="flex items-center gap-2 whitespace-nowrap">
+                {r.restricted ? <span className="text-red-700 font-medium">Restricted</span> : <span className="text-green-800">Allowed</span>}
+                <button type="button" onClick={() => restrict(r)} className="min-h-11 text-sm underline">{r.restricted ? "Lift" : "Restrict"}</button>
+              </span>
+            ))],
+            ["deactivated", "Account", (r) => (r.id === me?.id ? "you" : r.role === "admin" ? "-" : (
+              <span className="flex items-center gap-2 whitespace-nowrap">
+                {r.deactivated ? <span className="text-slate-500 font-medium">Deactivated</span> : <span className="text-green-800">Active</span>}
+                <button type="button" onClick={() => deactivate(r)} className="min-h-11 text-sm underline">{r.deactivated ? "Reactivate" : "Deactivate"}</button>
+              </span>
+            ))],
           ]} />
         </div>
       )}

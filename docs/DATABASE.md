@@ -23,7 +23,9 @@ erDiagram
         text name
         text email UK
         text password_hash
-        text role "employee | inventory_manager | admin | management"
+        text role "employee | inventory_manager | admin"
+        bool restricted
+        bool deactivated
     }
     categories {
         serial id PK
@@ -73,9 +75,11 @@ erDiagram
 | `name` | text | shown in the UI and history |
 | `email` | text | **UNIQUE**, used to log in; login compares with `lower(input)`, so store it lower-case |
 | `password_hash` | text | bcrypt hash, never the password |
-| `role` | text | CHECK: `employee`, `inventory_manager`, `admin`, `management` |
+| `role` | text | CHECK: `employee`, `inventory_manager`, `admin` (the old `management` role was removed; `db/schema.sql` turns any left into `inventory_manager`) |
+| `restricted` | boolean | default false; a manager blocked this employee from Check out and adding Items (e.g. until compensation is paid). Verify and Return still work |
+| `deactivated` | boolean | default false; instead of deleting: can't sign in, and every request checks it, so an open session ends too. Trips and history stay |
 
-Users are created only by `scripts/setup-db.mjs` today. There is no screen to add, edit or remove a user.
+Accounts are created in Admin → People (`createUser` in `src/lib/users.ts`): a manager creates employees, an admin creates managers and employees. The same rule decides who may deactivate whom (never yourself). Demo users still come from `scripts/setup-db.mjs`.
 
 ### `categories`: kinds of Item
 | Column | Type | Key / rule |
@@ -208,4 +212,4 @@ HAVING (i.status = 'available') <> (count(ti.*) = 0) OR count(ti.*) > 1;
 node --env-file=.env.local scripts/setup-db.mjs
 ```
 
-Demo logins (password `password123`): `employee@demo.com`, `manager@demo.com` (inventory_manager), `admin@demo.com`, `management@demo.com`. Do not run the demo users against the real production database without changing their passwords.
+Demo logins (password `password123`): `employee@demo.com`, `manager@demo.com` (inventory_manager), `admin@demo.com`. Do not run the demo users against the real production database without changing their passwords.
