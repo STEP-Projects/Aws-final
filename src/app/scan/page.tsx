@@ -1,14 +1,13 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, logout, useMe } from "@/lib/api";
 import Scanner from "@/components/Scanner";
+import TripHistory, { items } from "@/components/TripHistory";
+import { Row, Thumb } from "@/components/ItemRow";
 import type { Item } from "@/lib/items";
 import type { CheckOutRejection, CheckOutResponse, OpenTripsResponse } from "@/app/api/checkout/route";
-import type { TripsResponse } from "@/app/api/trips/route";
-import type { TripResponse } from "@/app/api/trips/[id]/route";
 import type { ReportMissingResponse } from "@/app/api/missing/route";
-import type { TripOutcome } from "@/lib/history";
 import type { ReturnResponse } from "@/app/api/checkin/route";
 import type { VerifyResponse } from "@/app/api/verify/route";
 
@@ -17,26 +16,6 @@ type Tab = "scan" | "stock" | "mine" | "history";
 type Step = "out" | "add" | "verify" | "in";
 
 const TABS: [Tab, string][] = [["scan", "Scan"], ["stock", "Stock"], ["mine", "My items"], ["history", "History"]];
-const OUTCOME: Record<TripOutcome, [string, string]> = { returned: ["Returned", "text-green-800"], written_off: ["Written off", "text-slate-600"], missing: ["Missing", "text-red-700"], out: ["Not returned", "text-slate-600"] };
-const items = (n: number) => `${n} ${n === 1 ? "Item" : "Items"}`;
-const day = (d: string) => new Date(d).toLocaleDateString(undefined, { dateStyle: "medium" });
-
-function Thumb({ photo }: { photo: string | null }) {
-  return photo ? ( // eslint-disable-next-line @next/next/no-img-element
-    <img src={photo} alt="" loading="lazy" className="size-12 shrink-0 rounded object-cover bg-slate-100" />
-  ) : <div className="size-12 shrink-0 rounded bg-slate-100" />;
-}
-
-function Row({ name, barcode, photo, children }: { name: string; barcode: string; photo: string | null; children?: ReactNode }) {
-  return (
-    <li className="flex items-center gap-3 px-3 py-2">
-      <Thumb photo={photo} />
-      <span className="flex-1 min-w-0">{name}<span className="block font-mono text-xs text-slate-500">{barcode}</span></span>
-      {children}
-    </li>
-  );
-}
-
 export default function Scan() {
   const me = useMe();
   const router = useRouter();
@@ -45,10 +24,6 @@ export default function Scan() {
   const [list, setList] = useState<Item[]>([]); // Check out / add: scanned Items
   const [codes, setCodes] = useState<string[]>([]); // Verify / Return: scanned barcodes of the Trip
   const [trips, setTrips] = useState<OpenTripsResponse | null>(null); // null until loaded
-  const [history, setHistory] = useState<TripsResponse | null>(null);
-  const [past, setPast] = useState<TripResponse | null>(null); // the Trip opened from History
-  const pastHeading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { if (past) pastHeading.current?.focus(); }, [past]); // the tapped button is gone: move focus to what replaced it
   const [stock, setStock] = useState<Item[] | null>(null);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState(""); // "" = every Category
@@ -76,12 +51,6 @@ export default function Scan() {
     setMsg(null);
     if (t === "mine") loadTrips();
     if (t === "stock") api<Item[]>("/api/items").then(setStock).catch((e) => setMsg({ ok: false, text: `Could not load stock: ${e.message}` }));
-    if (t === "history") { setPast(null); api<TripsResponse>("/api/trips").then(setHistory).catch((e) => setMsg({ ok: false, text: `Could not load history: ${e.message}` })); }
-  }
-
-  function openPast(id: number) {
-    setMsg(null);
-    api<TripResponse>(`/api/trips/${id}`).then(setPast).catch((e) => setMsg({ ok: false, text: `Could not load the Trip: ${e.message}` }));
   }
 
   // Return is over but some Items did not come back: they become Missing, so a manager sees them
@@ -172,7 +141,7 @@ export default function Scan() {
         <button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button>
       </header>
 
-      {(tab === "history" ? history : tab === "stock" ? stock : trips) === null && !msg && <p className="text-slate-500">Loading…</p>}
+      {tab !== "history" && (tab === "stock" ? stock : trips) === null && !msg && <p className="text-slate-500">Loading…</p>}
 
       {tab === "scan" && step && (
         <>
@@ -295,42 +264,7 @@ export default function Scan() {
         ))
       )}
 
-      {tab === "history" && past && (
-        <section className="space-y-2">
-          <button type="button" onClick={() => setPast(null)} className="min-h-11 text-sm underline">← All Trips</button>
-          <h2 ref={pastHeading} tabIndex={-1} className="text-lg font-semibold outline-none">{past.destination}</h2>
-          <p className="text-sm text-slate-600">Out {day(past.out_at)} · due {day(past.due_at)} · {past.closed_at ? `closed ${day(past.closed_at)}` : "open"}</p>
-          <ul className="bg-white rounded-lg divide-y">
-            {past.items.map((i) => (
-              <Row key={i.barcode} name={i.name} barcode={i.barcode} photo={i.photo_url}>
-                <span className={`text-right text-sm ${OUTCOME[i.outcome][1]}`}>
-                  {OUTCOME[i.outcome][0]}{i.condition === "damaged" && " (damaged)"}
-                  {i.outcome === "written_off" && i.notes && <span className="block text-xs">{i.notes}</span>}
-                </span>
-              </Row>
-            ))}
-          </ul>
-        </section>
-      )}
-      {tab === "history" && !past && history && (
-        history.length === 0 ? <p className="text-slate-500">No Trips yet.</p> : (
-          <ul className="bg-white rounded-lg divide-y">
-            {history.map((t) => (
-              <li key={t.id}>
-                <button type="button" onClick={() => openPast(t.id)} className="w-full min-h-11 px-3 py-2 text-left flex items-center gap-3">
-                  <span className="flex-1 min-w-0">
-                    <span className="font-medium">{t.destination}</span>
-                    <span className="block text-xs text-slate-500">{day(t.out_at)}{t.closed_at ? ` – ${day(t.closed_at)}` : " · open"} · {items(t.items)}</span>
-                  </span>
-                  {t.missing > 0 && <span className="text-sm text-red-700">{t.missing} Missing</span>}
-                  {t.written_off > 0 && <span className="text-sm text-slate-600">{t.written_off} written off</span>}
-                  <span aria-hidden="true" className="text-slate-400">›</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )
-      )}
+      {tab === "history" && <TripHistory />}
 
       {msg && <p role="status" className={`p-3 rounded text-sm ${msg.ok ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{msg.text}</p>}
       {tab === "scan" && step && (

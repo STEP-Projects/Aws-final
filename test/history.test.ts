@@ -27,9 +27,12 @@ test("Trip history: own Trips only, and what became of each Item", async () => {
   await returnItems(EVE, [AST(1)], "damaged");
   await checkOut(BOB, { barcodes: [AST(4)], destination: "Hall C", due_at: "2030-01-01T10:00:00Z" });
 
-  const [t] = await findTrips(EVE);
-  assert.deepEqual([t.destination, t.items, t.missing, t.written_off, t.closed_at], ["Hall B", 3, 1, 0, null]);
-  assert.deepEqual((await findTrips(BOB)).map((x) => x.destination), ["Hall C"]);
+  const eve = { id: EVE, role: "employee" } as const;
+  const [t] = await findTrips(eve);
+  assert.deepEqual([t.destination, t.employee, t.items, t.missing, t.written_off, t.damaged, t.closed_at], ["Hall B", "Eve", 3, 1, 0, 1, null]);
+  assert.deepEqual((await findTrips({ id: BOB, role: "employee" })).map((x) => x.destination), ["Hall C"]);
+  assert.deepEqual((await findTrips(eve, { all: true })).map((x) => x.destination), ["Hall B"], "an employee asking for all still gets only their own");
+  assert.deepEqual((await findTrips({ id: BOB, role: "inventory_manager" }, { all: true })).map((x) => x.employee).sort(), ["Bob", "Eve"]);
 
   const outcome = async () => (await findTrip({ id: EVE, role: "employee" }, 1))!.items.map((i) => [i.barcode, i.outcome, i.condition]);
   assert.deepEqual(await outcome(), [[AST(1), "returned", "damaged"], [AST(2), "out", null], [AST(3), "missing", null]]);

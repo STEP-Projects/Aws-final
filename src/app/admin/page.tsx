@@ -5,8 +5,8 @@ import { api, logout, useMe } from "@/lib/api";
 import type { Item } from "@/lib/items";
 import type { Dashboard } from "@/app/api/dashboard/route";
 import type { Category } from "@/app/api/categories/route";
-import type { HistoryEntry } from "@/app/api/history/route";
 import type { UploadResponse } from "@/app/api/upload/route";
+import TripHistory from "@/components/TripHistory";
 import type { WriteOffResponse } from "@/app/api/writeoff/route";
 
 const TABS = ["Dashboard", "Items", "Categories", "History"] as const;
@@ -41,18 +41,18 @@ export default function Admin() {
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
-  const [hist, setHist] = useState<HistoryEntry[]>([]);
   const [err, setErr] = useState("");
   const [name, setName] = useState("");
   const [cat, setCat] = useState("");
   const [qty, setQty] = useState(1);
   const [file, setFile] = useState<File | null>(null);
+  const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
 
   const load = useCallback(async () => {
     try {
-      const [d, i, c, h] = await Promise.all([api<Dashboard>("/api/dashboard"), api<Item[]>("/api/items"), api<Category[]>("/api/categories"), api<HistoryEntry[]>("/api/history")]);
-      setDash(d); setItems(i); setCats(c); setHist(h); setErr("");
+      const [d, i, c] = await Promise.all([api<Dashboard>("/api/dashboard"), api<Item[]>("/api/items"), api<Category[]>("/api/categories")]);
+      setDash(d); setItems(i); setCats(c); setErr(""); setRev((r) => r + 1);
     } catch (e) { setErr((e as Error).message); }
   }, []);
   // fetch-on-mount: load() only sets state after the requests resolve
@@ -147,7 +147,7 @@ export default function Admin() {
         </div>
       )}
 
-      {tab === "History" && <Table caption="Movement history" rows={hist} cols={[["at", "When", (r) => fmt(r.at)], ["type", "Action"], ["item", "Item"], ["barcode", "Barcode"], ["employee", "By"], ["location", "Location"], ["condition", "Condition"], ["notes", "Notes"]]} />}
+      {tab === "History" && <div className="max-w-2xl"><TripHistory all key={rev} /></div>}
     </main>
   );
 }

@@ -27,8 +27,8 @@ export async function findMovements(viewer: { id: number; role: Role }, filter: 
 }
 
 export type TripSummary = {
-  id: number; destination: string; out_at: string; due_at: string; closed_at: string | null;
-  items: number; missing: number; written_off: number;
+  id: number; destination: string; out_at: string; due_at: string; closed_at: string | null; employee: string;
+  items: number; missing: number; written_off: number; damaged: number;
 };
 // what became of one Item of a Trip: returned (with condition), written off (with the note), or still Missing / out
 export type TripOutcome = "returned" | "written_off" | "missing" | "out";
@@ -36,17 +36,18 @@ export type TripHistoryItem = {
   barcode: string; name: string; photo_url: string | null; outcome: TripOutcome;
   condition: string | null; notes: string | null; returned_at: string | null;
 };
-export type TripDetail = Omit<TripSummary, "items" | "missing" | "written_off"> & { employee: string; items: TripHistoryItem[] };
+export type TripDetail = Omit<TripSummary, "items" | "missing" | "written_off" | "damaged"> & { items: TripHistoryItem[] };
 
-/** The user's own Trips, newest first. */
-export async function findTrips(userId: number): Promise<TripSummary[]> {
+/** Trips, newest first: the viewer's own, or everyone's with `all` for roles that see everything. */
+export async function findTrips(viewer: { id: number; role: Role }, filter: { all?: boolean } = {}): Promise<TripSummary[]> {
   const { rows } = await pool.query<TripSummary>(
-    `SELECT t.id, t.destination, t.out_at, t.due_at, t.closed_at, count(*)::int AS items,
+    `SELECT t.id, t.destination, t.out_at, t.due_at, t.closed_at, u.name AS employee, count(*)::int AS items,
        count(*) FILTER (WHERE ti.returned_at IS NULL AND i.status = 'missing')::int AS missing,
-       (SELECT count(*) FROM movements m WHERE m.trip_id = t.id AND m.type = 'written_off')::int AS written_off
-     FROM trips t JOIN trip_items ti ON ti.trip_id = t.id JOIN items i ON i.id = ti.item_id
-     WHERE t.user_id = $1 GROUP BY t.id ORDER BY t.out_at DESC LIMIT 100`,
-    [userId],
+       (SELECT count(*) FROM movements m WHERE m.trip_id = t.id AND m.type = 'written_off')::int AS written_off,
+       (SELECT count(*) FROM movements m WHERE m.trip_id = t.id AND m.type = 'checkin' AND m.condition = 'damaged')::int AS damaged
+     FROM trips t JOIN users u ON u.id = t.user_id JOIN trip_items ti ON ti.trip_id = t.id JOIN items i ON i.id = ti.item_id
+     WHERE ($1::int IS NULL OR t.user_id = $1) GROUP BY t.id, u.name ORDER BY t.out_at DESC LIMIT 200`,
+    [filter.all && SEES_ALL.includes(viewer.role) ? null : viewer.id],
   );
   return rows;
 }

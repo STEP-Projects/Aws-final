@@ -3,9 +3,10 @@ import { findTrips, type TripSummary } from "@/lib/history";
 
 export type TripsResponse = TripSummary[];
 
-// The signed-in user's own Trips, newest first (History on the scan screen).
-export async function GET() {
+// Trips, newest first: my own, or with ?all=1 everyone's for inventory_manager/management/admin (others still get their own).
+export async function GET(req: Request) {
   const s = await guard();
   if (s instanceof Response) return s;
-  return Response.json((await findTrips(s.id)) satisfies TripsResponse);
+  const all = new URL(req.url).searchParams.get("all") === "1";
+  return Response.json((await findTrips(s, { all })) satisfies TripsResponse);
 }
