@@ -21,7 +21,11 @@ function Label({ code, name, photo }: { code: string; name: string; photo: strin
 export default function Labels() {
   const me = useMe();
   const [items, setItems] = useState<Item[]>([]);
-  useEffect(() => { if (me) api<Item[]>("/api/items").then(setItems); }, [me]);
+  useEffect(() => {
+    // ?barcodes=AST-1,AST-2: just the Items that were added a moment ago
+    const only = new URLSearchParams(window.location.search).get("barcodes")?.split(",");
+    if (me) api<Item[]>("/api/items").then((all) => setItems(only ? all.filter((i) => only.includes(i.barcode)) : all));
+  }, [me]);
   return (
     <main className="p-4">
       <button onClick={() => window.print()} className="print:hidden mb-4 px-4 py-2 rounded bg-slate-800 text-white">Print</button>

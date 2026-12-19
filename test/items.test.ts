@@ -50,3 +50,25 @@ test("an Item with a photo gets a signed, 1-hour S3 URL for its key", async () =
   assert.ok(url.searchParams.get("X-Amz-Signature"));
   assert.equal((await findItems({ barcode: AST(2) }))[0].photo_url, null);
 });
+
+test("adding Items: one barcode and photo per unit; a typed Category is reused in any letter case or created", async () => {
+  const { addItems } = await import("../src/lib/items.ts");
+  const added = await addItems({ name: "Cam X", category: "camera", photoKeys: ["items/a", "items/b"] });
+  assert.deepEqual(added.map((a) => a.barcode), [AST(5), AST(6)]);
+  const { rows } = await pool.query("SELECT barcode, photo_key, c.name AS category FROM items i JOIN categories c ON c.id = i.category_id WHERE i.id > 4 ORDER BY i.id");
+  assert.deepEqual(rows, [
+    { barcode: AST(5), photo_key: "items/a", category: "Camera" },
+    { barcode: AST(6), photo_key: "items/b", category: "Camera" },
+  ]);
+  await addItems({ name: "LED panel", category: "Lighting", photoKeys: [null] });
+  assert.deepEqual((await pool.query("SELECT name FROM categories ORDER BY id")).rows.map((r) => r.name), ["Camera", "Lighting"]);
+});
+
+test("photos for a new batch: one different photo per unit when storage is on, none when it is off", async () => {
+  const { photoKeysProblem } = await import("../src/lib/items.ts");
+  assert.equal(photoKeysProblem(2, ["items/a", "items/b"], true), null);
+  assert.match(photoKeysProblem(2, ["items/a"], true)!, /one photo of each of the 2/);
+  assert.match(photoKeysProblem(2, ["items/a", "items/a"], true)!, /its own photo/);
+  assert.equal(photoKeysProblem(3, [], false), null);
+  assert.match(photoKeysProblem(1, ["items/a"], false)!, /storage is off/);
+});

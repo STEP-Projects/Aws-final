@@ -70,7 +70,7 @@ src/
 | `POST /api/auth/logout` | anyone | delete the cookie | |
 | `GET /api/me` | signed in | who am I (`{ id, name, role }`) | `guard` |
 | `GET /api/items?status=` | signed in | all Items, newest first, with holder, overdue, photo URL | `findItems` |
-| `POST /api/items` | inventory_manager | create `quantity` Items, each with its own barcode | SQL in route |
+| `POST /api/items` | inventory_manager | `{ name, category, quantity, photo_keys }`: `quantity` Items, each with its own barcode and its own photo (one key per unit, required when S3 is on); `category` is typed: reused in any letter case, or created | `addItems` |
 | `GET /api/items/[barcode]` | signed in | one Item (used when scanning), 404 if unknown | `findItems` |
 | `GET /api/categories` | signed in | categories with item counts | SQL in route |
 | `POST /api/categories` | inventory_manager | add a category (409 if the name exists) | SQL in route |
@@ -105,7 +105,7 @@ Pages are client components (`"use client"`). `useMe()` loads `/api/me` and send
 
 1. Admin picks a file → `POST /api/upload` returns `{ key, url }`.
 2. The browser `PUT`s the file straight to S3 with that URL (the server never handles the bytes).
-3. `POST /api/items` saves `photo_key`.
+3. `POST /api/items` saves `photo_keys` (one per unit).
 4. `findItems` turns `photo_key` into a 1-hour signed GET URL.
 
 The bucket needs a CORS rule that allows `PUT` from the app's origin. Credentials come from the Amplify compute role, never from keys in the code.

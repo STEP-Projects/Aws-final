@@ -6,6 +6,7 @@ import type { Item } from "@/lib/items";
 import type { Dashboard } from "@/app/api/dashboard/route";
 import type { Category } from "@/app/api/categories/route";
 import type { UploadResponse } from "@/app/api/upload/route";
+import type { AddItemsResponse } from "@/app/api/items/route";
 import TripHistory from "@/components/TripHistory";
 import type { WriteOffResponse } from "@/app/api/writeoff/route";
 
@@ -43,9 +44,12 @@ export default function Admin() {
   const [cats, setCats] = useState<Category[]>([]);
   const [err, setErr] = useState("");
   const [name, setName] = useState("");
-  const [cat, setCat] = useState("");
+  const [cat, setCat] = useState(""); // typed Category name: an existing one or a new one
   const [qty, setQty] = useState(1);
-  const [file, setFile] = useState<File | null>(null);
+  const [qtyText, setQtyText] = useState("1"); // what is typed; clamped into qty when the field is left
+  const [files, setFiles] = useState<(File | null)[]>([null]); // one photo per unit
+  const [added, setAdded] = useState<AddItemsResponse | null>(null);
+  const [busy, setBusy] = useState(false);
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
 
@@ -70,19 +74,30 @@ export default function Admin() {
     } catch (e) { setErr((e as Error).message); }
   }
 
-  async function addItem(e: React.FormEvent) {
-    e.preventDefault();
+  function setQuantity(v: string) {
+    const n = Math.min(50, Math.max(1, Math.trunc(Number(v)) || 1));
+    setQty(n); setQtyText(String(n));
+    setFiles((f) => Array.from({ length: n }, (_, i) => f[i] ?? null));
+  }
+
+  async function upload(file: File) {
+    const { key, url } = await api<UploadResponse>("/api/upload", { contentType: file.type });
+    const up = await fetch(url, { method: "PUT", headers: { "content-type": file.type }, body: file });
+    if (!up.ok) throw new Error("Photo upload failed");
+    return key;
+  }
+
+  async function addItem(ev: React.FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    setBusy(true); setAdded(null); setErr("");
     try {
-      let photo_key: string | undefined;
-      if (file) {
-        const { key, url } = await api<UploadResponse>("/api/upload", { contentType: file.type });
-        const up = await fetch(url, { method: "PUT", headers: { "content-type": file.type }, body: file });
-        if (!up.ok) throw new Error("Photo upload failed");
-        photo_key = key;
-      }
-      await api("/api/items", { name, category_id: Number(cat), quantity: qty, photo_key });
-      setName(""); setQty(1); setFile(null); load();
-    } catch (e) { setErr((e as Error).message); }
+      let photo_keys: string[] = [];
+      try { photo_keys = await Promise.all(files.map((f) => upload(f!))); }
+      catch (err) { if ((err as { status?: number }).status !== 501) throw err; } // 501: this server has no photo storage; add without photos
+      const r = await api<AddItemsResponse>("/api/items", { name, category: cat, quantity: qty, photo_keys });
+      setAdded(r); setName(""); setCat(""); setQuantity("1"); setFiles([null]); form.reset(); load();
+    } catch (err) { setErr((err as Error).message); } finally { setBusy(false); }
   }
 
   async function addCat() {
@@ -119,15 +134,41 @@ export default function Admin() {
       {tab === "Items" && (
         <div className="space-y-3">
           {canEdit && (
-            <form onSubmit={addItem} className="bg-white rounded-lg p-3 flex flex-wrap gap-2 items-end">
-              <label className="text-sm">Item name<input required value={name} onChange={(e) => setName(e.target.value)} className="block border rounded px-3 py-2" /></label>
-              <label className="text-sm">Category<select required value={cat} onChange={(e) => setCat(e.target.value)} className="block border rounded px-3 py-2 bg-white">
-                <option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select></label>
-              <label className="text-sm">Quantity<input type="number" min={1} max={50} value={qty} onChange={(e) => setQty(Number(e.target.value))} className="block border rounded px-3 py-2 w-20" /></label>
-              <label className="text-sm">Photo (optional)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block text-sm" /></label>
-              <button type="submit" className="px-4 py-2 rounded bg-slate-800 text-white">Add item</button>
+            <form onSubmit={addItem} className="bg-white rounded-lg p-3 space-y-3">
+              <div className="flex flex-wrap gap-2 items-end">
+                <label className="text-sm">Item name<input required value={name} onChange={(e) => setName(e.target.value)} className="block border rounded px-3 py-2" /></label>
+                <label className="text-sm">Category<input required list="category-names" value={cat} onChange={(e) => setCat(e.target.value)} autoComplete="off" placeholder="Pick or type a new one" className="block border rounded px-3 py-2" /></label>
+                <datalist id="category-names">{cats.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+                {cat.trim() && !cats.some((c) => c.name.toLowerCase() === cat.trim().toLowerCase()) && <span className="text-sm text-slate-600 self-center">New Category: {cat.trim()}</span>}
+                <label className="text-sm">Quantity<input type="number" min={1} max={50} value={qtyText} onChange={(e) => setQtyText(e.target.value)} onBlur={(e) => setQuantity(e.target.value)} className="block border rounded px-3 py-2 w-20" /></label>
+              </div>
+              <fieldset>
+                <legend className="text-sm">Photo of each unit: each one gets its own barcode</legend>
+                <div className="mt-1 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {files.map((f, i) => (
+                    <label key={i} className={`min-h-11 rounded border px-3 py-2 text-sm ${f ? "border-green-700 text-green-800" : ""}`}>
+                      {f ? `✓ Unit ${i + 1}: photo taken` : `Unit ${i + 1}: take photo`}
+                      <input type="file" required accept="image/jpeg,image/png,image/webp" capture="environment"
+                        onChange={(e) => { const file = e.target.files?.[0] ?? null; setFiles((all) => all.map((x, j) => (j === i ? file : x))); }}
+                        className="block w-full text-xs" />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {/* not disabled for missing photos: the browser's required message then points at the first one */}
+              <div className="flex items-center gap-3">
+                <button type="submit" disabled={busy} className="min-h-11 px-4 rounded bg-slate-800 text-white disabled:opacity-40">
+                  {busy ? "Adding…" : `Add ${qty} ${qty === 1 ? "Item" : "Items"}`}
+                </button>
+                {files.some((f) => !f) && <span className="text-sm text-slate-600">{files.filter((f) => !f).length} of {qty} photos still needed</span>}
+              </div>
             </form>
+          )}
+          {added && (
+            <p role="status" className="p-3 rounded bg-green-100 text-green-800 text-sm">
+              Added {added.length}: <span className="font-mono">{added.map((a) => a.barcode).join(", ")}</span>.{" "}
+              <a href={`/admin/labels?barcodes=${added.map((a) => a.barcode).join(",")}`} target="_blank" className="underline">Print these labels</a>
+            </p>
           )}
           <div className="flex justify-end"><a href="/admin/labels" target="_blank" className="text-sm underline">Print barcode labels</a></div>
           <Table caption="All items" rows={items} cols={[

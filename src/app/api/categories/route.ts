@@ -20,7 +20,8 @@ export async function POST(req: Request) {
   const p = z.object({ name: z.string().trim().min(1).max(60) }).safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "Name required" }, { status: 400 });
   const { rows } = await pool.query<Omit<Category, "items">>(
-    "INSERT INTO categories (name) VALUES ($1) ON CONFLICT (name) DO NOTHING RETURNING id, name",
+    // "camera" next to an existing "Camera" counts as already there
+    "INSERT INTO categories (name) SELECT $1 WHERE NOT EXISTS (SELECT 1 FROM categories WHERE lower(name) = lower($1)) ON CONFLICT (name) DO NOTHING RETURNING id, name",
     [p.data.name],
   );
   if (!rows[0]) return Response.json({ error: "Category already exists" }, { status: 409 });
