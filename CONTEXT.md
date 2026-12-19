@@ -51,7 +51,7 @@ The phone camera only works over HTTPS (or localhost). To try it on a phone befo
 - [x] Trip lifecycle and Item queries in `src/lib`, typed API responses, 15 integration tests (`npm test`)
 - [x] Everything above merged to `main` (PR #1 UI pass, PR #2 refactor + tests)
 - [ ] AWS: RDS, S3, Amplify (task 1 below; then the checklist in "Not checked yet")
-- [x] Scan screen as a step flow (Check out → Verify → Return) with a bottom bar Scan / My items / History and product photos; one open Trip per employee (branch `feat/one-open-trip-scan-bar`)
+- [x] Scan screen as a step flow (Check out → Verify → Return) with a bottom bar Scan / Stock / My items / History and product photos (Stock: how many of each Item are free, who has the rest, by Category, with search; labels show photos); one open Trip per employee (branch `feat/one-open-trip-scan-bar`)
 - [ ] Tested on a real phone over HTTPS
 - [ ] Demo script and slides
 

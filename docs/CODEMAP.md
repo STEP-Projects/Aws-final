@@ -90,7 +90,7 @@ Where a route builds its response from a lib function or an object literal, `sat
 | Page | Who | Talks to |
 |---|---|---|
 | `/login` | anyone | `POST /api/auth/login` |
-| `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / My items / History | items/[barcode], checkout, verify, checkin, history |
+| `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / Stock (free vs out and who has it, by Category, with search) / My items / History | items/[barcode], checkout, verify, checkin, history |
 | `/admin` | inventory_manager, admin, management (management is read-only: no add buttons) | dashboard, items, categories, history, upload |
 | `/admin/labels` | signed in | items |
 

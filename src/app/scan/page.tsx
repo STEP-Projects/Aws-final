@@ -9,19 +9,23 @@ import type { HistoryEntry } from "@/app/api/history/route";
 import type { ReturnResponse } from "@/app/api/checkin/route";
 import type { VerifyResponse } from "@/app/api/verify/route";
 
-type Tab = "scan" | "mine" | "history";
+type Tab = "scan" | "stock" | "mine" | "history";
 // The step follows the employee's open Trip: Check out -> (add forgotten Items) -> Verify -> Return. No going back.
 type Step = "out" | "add" | "verify" | "in";
 
-const TABS: [Tab, string][] = [["scan", "Scan"], ["mine", "My items"], ["history", "History"]];
+const TABS: [Tab, string][] = [["scan", "Scan"], ["stock", "Stock"], ["mine", "My items"], ["history", "History"]];
 const MOVEMENT: Record<HistoryEntry["type"], string> = { checkout: "Checked out", verified: "Verified", missing: "Missing", checkin: "Returned", written_off: "Written off (compensation paid)" };
+
+function Thumb({ photo }: { photo: string | null }) {
+  return photo ? ( // eslint-disable-next-line @next/next/no-img-element
+    <img src={photo} alt="" loading="lazy" className="size-12 shrink-0 rounded object-cover bg-slate-100" />
+  ) : <div className="size-12 shrink-0 rounded bg-slate-100" />;
+}
 
 function Row({ name, barcode, photo, children }: { name: string; barcode: string; photo: string | null; children?: ReactNode }) {
   return (
     <li className="flex items-center gap-3 px-3 py-2">
-      {photo ? ( // eslint-disable-next-line @next/next/no-img-element
-        <img src={photo} alt="" loading="lazy" className="size-12 shrink-0 rounded object-cover bg-slate-100" />
-      ) : <div className="size-12 shrink-0 rounded bg-slate-100" />}
+      <Thumb photo={photo} />
       <span className="flex-1 min-w-0">{name}<span className="block font-mono text-xs text-slate-500">{barcode}</span></span>
       {children}
     </li>
@@ -37,6 +41,9 @@ export default function Scan() {
   const [codes, setCodes] = useState<string[]>([]); // Verify / Return: scanned barcodes of the Trip
   const [trips, setTrips] = useState<OpenTripsResponse | null>(null); // null until loaded
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [stock, setStock] = useState<Item[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [cat, setCat] = useState(""); // "" = every Category
   const [dest, setDest] = useState("");
   const [due, setDue] = useState("");
   const [cond, setCond] = useState("good");
@@ -60,6 +67,7 @@ export default function Scan() {
     setTab(t);
     setMsg(null);
     if (t === "mine") loadTrips();
+    if (t === "stock") api<Item[]>("/api/items").then(setStock).catch((e) => setMsg({ ok: false, text: `Could not load stock: ${e.message}` }));
     if (t === "history") api<HistoryEntry[]>("/api/history?mine=1").then(setHistory).catch((e) => setMsg({ ok: false, text: `Could not load history: ${e.message}` }));
   }
 
@@ -119,6 +127,17 @@ export default function Scan() {
 
   const canSubmit = step === "out" ? list.length > 0 && !!dest.trim() && !!due : step === "add" ? list.length > 0 : step === "verify" || codes.length > 0;
   const outCount = trips?.reduce((n, t) => n + t.items.length, 0) ?? 0;
+  // Stock: Items by Category, then by kind, so an employee sees how many are free and who has the rest. Lost Items don't count.
+  const usable = (stock ?? []).filter((i) => i.status !== "lost");
+  const cats = [...new Set(usable.map((i) => i.category))].sort();
+  const needle = search.trim().toLowerCase();
+  const byCat = new Map<string, Map<string, Item[]>>();
+  for (const i of usable) {
+    if (cat && i.category !== cat) continue;
+    if (needle && ![i.name, i.barcode, i.holder ?? ""].some((f) => f.toLowerCase().includes(needle))) continue;
+    const kinds = byCat.get(i.category) ?? byCat.set(i.category, new Map()).get(i.category)!;
+    kinds.set(i.name, [...(kinds.get(i.name) ?? []), i]);
+  }
 
   return (
     <main className="max-w-md mx-auto p-4 pb-28 space-y-3">
@@ -127,7 +146,7 @@ export default function Scan() {
         <button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button>
       </header>
 
-      {(tab === "history" ? history : trips) === null && !msg && <p className="text-slate-500">Loading…</p>}
+      {(tab === "history" ? history : tab === "stock" ? stock : trips) === null && !msg && <p className="text-slate-500">Loading…</p>}
 
       {tab === "scan" && step && (
         <>
@@ -188,6 +207,47 @@ export default function Scan() {
         </>
       )}
 
+      {tab === "stock" && stock && (
+        <>
+          <label htmlFor="stock-search" className="sr-only">Search Items</label>
+          <input id="stock-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, barcode or who has it" autoComplete="off" className="w-full border rounded px-3 py-2" />
+          <div role="group" aria-label="Category" className="flex gap-2 overflow-x-auto pb-1">
+            {["", ...cats].map((c) => (
+              <button key={c || "all"} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}
+                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm ${cat === c ? "bg-slate-800 text-white border-slate-800" : "bg-white"}`}>{c || "All"}</button>
+            ))}
+          </div>
+          {byCat.size === 0 && <p className="text-slate-500">No Items match.</p>}
+          {[...byCat].sort(([a], [b]) => a.localeCompare(b)).map(([c, kinds]) => (
+            <section key={c} className="space-y-1">
+              <h2 className="font-semibold">{c}</h2>
+              <ul className="bg-white rounded-lg divide-y">
+                {[...kinds].sort(([a], [b]) => a.localeCompare(b)).map(([name, items]) => {
+                  const free = items.filter((i) => i.status === "available").length;
+                  return (
+                    <li key={name} className="px-3 py-2">
+                      <div className="flex items-center gap-3">
+                        <Thumb photo={items.find((i) => i.photo_url)?.photo_url ?? null} />
+                        <span className="flex-1 min-w-0">{name}</span>
+                        <span className={`whitespace-nowrap font-medium ${free ? "text-green-800" : "text-red-700"}`}>{free} of {items.length} available</span>
+                      </div>
+                      <ul className="mt-1 pl-15 text-xs text-slate-600">
+                        {items.filter((i) => i.status !== "available").map((i) => (
+                          <li key={i.barcode}>
+                            <span className="font-mono">{i.barcode}</span> · <span className={i.status === "missing" ? "text-red-700" : ""}>{i.status === "missing" ? "Missing" : "Out"}</span> · {i.holder} · {i.destination}
+                            {i.due_at && <span className={i.overdue ? "text-red-700" : ""}> · back by {new Date(i.due_at).toLocaleDateString()}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+
       {tab === "mine" && (
         trips?.length === 0 ? <p className="text-slate-500">You have nothing checked out.</p> : trips?.map((t) => (
           <section key={t.id} className="space-y-2">
@@ -228,7 +288,7 @@ export default function Scan() {
       )}
 
       <nav aria-label="Sections" className="fixed bottom-0 inset-x-0 bg-white border-t pb-[env(safe-area-inset-bottom)]">
-        <div className="max-w-md mx-auto grid grid-cols-3">
+        <div className="max-w-md mx-auto grid grid-cols-4">
           {TABS.map(([t, label]) => (
             <button key={t} type="button" aria-current={tab === t ? "page" : undefined} onClick={() => show(t)}
               className={`h-14 text-sm ${tab === t ? "font-semibold text-slate-900 border-t-2 border-slate-800 -mt-px" : "text-slate-600"}`}>
