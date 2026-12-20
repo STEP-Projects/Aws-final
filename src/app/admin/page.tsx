@@ -180,20 +180,54 @@ export default function Admin() {
       </div>
       {err && <p role="alert" className="p-3 rounded bg-red-100 text-red-800 text-sm">{err}</p>}
 
-      {tab === "Dashboard" && dash && (
-        <div className="space-y-4">
+      {tab === "Dashboard" && dash && (() => {
+        // one open Trip per employee: group what's out by Trip, overdue Trips first
+        const byTrip = new Map<string, Item[]>();
+        for (const i of dash.out) { const k = `${i.holder}|${i.destination}|${i.due_at}`; byTrip.set(k, [...(byTrip.get(k) ?? []), i]); }
+        const trips = [...byTrip.values()]
+          .sort((x, y) => Number(!!y[0].overdue) - Number(!!x[0].overdue) || x[0].due_at!.localeCompare(y[0].due_at!));
+        return (
+        <div className="space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[["Available", dash.available, "text-green-700"], ["Checked out", dash.checked_out, "text-blue-700"], ["Missing", dash.missing, "text-red-700"], ["Lost", dash.lost, "text-slate-700"]].map(([l, n, c]) => (
               <div key={l as string} className="bg-white rounded-lg p-4"><div className={`text-3xl font-semibold ${c}`}>{n}</div><div className="text-sm text-slate-500">{l}</div></div>
             ))}
           </div>
-          <h2 className="font-medium text-red-700">Missing items</h2>
-          <Table caption="Missing items" rows={dash.missing_items} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Last holder"], ["destination", "Event"],
-            ...(canEdit ? [["id", "Action", (r) => <button type="button" onClick={() => writeOff(r)} className="min-h-11 whitespace-nowrap text-sm underline">Write off (paid)</button>] as Col<Item>] : [])]} />
-          <h2 className="font-medium">Currently out ({dash.out.length}, {dash.overdue.length} overdue)</h2>
-          <Table caption="Items currently out" rows={dash.out} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Holder"], ["destination", "Destination"], ["due_at", "Due", (r) => <span className={r.overdue ? "text-red-700 font-medium" : ""}>{fmt(r.due_at!)}{r.overdue && " (overdue)"}</span>]]} />
+
+          <section aria-labelledby="dash-missing" className="space-y-2">
+            <h2 id="dash-missing" className="font-semibold">Missing <span className="font-normal text-slate-500">({dash.missing_items.length})</span></h2>
+            {dash.missing_items.length === 0
+              ? <p className="bg-white rounded-lg p-4 text-sm text-green-800">Nothing missing.</p>
+              : <ul className="space-y-2">{dash.missing_items.map((r) => (
+                <li key={r.barcode} className="bg-white rounded-lg p-3 border-l-4 border-red-600 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="flex-1 min-w-48">
+                    <p className="font-medium">{r.name} <span className="font-mono text-xs text-slate-500 whitespace-nowrap">{r.barcode}</span></p>
+                    <p className="text-sm text-slate-600">Last with {r.holder ?? "-"} · {r.destination ?? "-"}</p>
+                  </div>
+                  {canEdit && <button type="button" onClick={() => writeOff(r)} className={outlineBtn}>Write off (paid)</button>}
+                </li>
+              ))}</ul>}
+          </section>
+
+          <section aria-labelledby="dash-out" className="space-y-2">
+            <h2 id="dash-out" className="font-semibold">Out now <span className="font-normal text-slate-500">({dash.out.length} Items on {trips.length} {trips.length === 1 ? "Trip" : "Trips"}{dash.overdue.length > 0 && `, ${dash.overdue.length} overdue`})</span></h2>
+            {trips.length === 0
+              ? <p className="bg-white rounded-lg p-4 text-sm text-slate-600">Nothing is out.</p>
+              : <ul className="space-y-2">{trips.map((t) => (
+                <li key={`${t[0].holder}|${t[0].destination}|${t[0].due_at}`} className={`bg-white rounded-lg p-3 border-l-4 ${t[0].overdue ? "border-red-600" : "border-blue-600"}`}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <p className="font-medium">{t[0].holder} · {t[0].destination}</p>
+                    <p className={`text-sm ${t[0].overdue ? "text-red-700 font-semibold" : "text-slate-600"}`}>{t[0].overdue ? "Overdue: was due " : "Due "}{fmt(t[0].due_at!)}</p>
+                  </div>
+                  <ul className="mt-1 text-sm text-slate-700">{t.map((i) => (
+                    <li key={i.barcode}>{i.name} <span className="font-mono text-xs text-slate-500 whitespace-nowrap">{i.barcode}</span></li>
+                  ))}</ul>
+                </li>
+              ))}</ul>}
+          </section>
         </div>
-      )}
+        );
+      })()}
 
       {tab === "Items" && (
         <div className="space-y-3">
