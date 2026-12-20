@@ -53,7 +53,7 @@ test("deactivate instead of delete: who may deactivate whom, and the account sto
   assert.equal(await isActive(12345), false, "an unknown id is not active");
 });
 
-test("only an admin changes a manager's or employee's email or password; never their own or another admin's", async () => {
+test("only an admin changes emails; a manager resets employees' passwords, an admin also managers'; never their own or an admin's", async () => {
   const adminId = (await createUser(ADMIN, { name: "Max", email: "max@test", role: "inventory_manager", password: "longenough" })) as { id: number };
   await pool.query("INSERT INTO users (name, email, password_hash, role) VALUES ('Ada', 'ada@test', 'x', 'admin')");
   const ada = (await pool.query("SELECT id FROM users WHERE email = 'ada@test'")).rows[0].id;
@@ -66,10 +66,13 @@ test("only an admin changes a manager's or employee's email or password; never t
   assert.equal(await setEmail({ id: ada, role: "admin" }, ada, "me@test"), "not_found", "not your own");
   assert.equal(await setEmail(ADMIN, ada, "ada2@test"), "not_found", "not another admin (super admin is future scope)");
 
-  assert.equal(await setPassword(MANAGER, BOB, "newpassword"), false);
-  assert.equal(await setPassword(ADMIN, BOB, "newpassword"), true);
+  assert.equal(await setPassword(MANAGER, BOB, "newpassword"), true, "a manager resets an employee's password");
   const { password_hash } = (await pool.query("SELECT password_hash FROM users WHERE id = $1", [BOB])).rows[0];
   assert.ok(await bcrypt.compare("newpassword", password_hash));
+  assert.equal(await setPassword(MANAGER, adminId.id, "newpassword"), false, "not a manager's");
+  assert.equal(await setPassword({ id: adminId.id, role: "inventory_manager" }, adminId.id, "newpassword"), false, "not your own");
+  assert.equal(await setPassword(ADMIN, adminId.id, "newpassword"), true, "an admin resets a manager's");
+  assert.equal(await setPassword(ADMIN, ada, "newpassword"), false, "not an admin's");
 });
 
 test("delete keeps the data: refused during an open Trip, then hidden, can't sign in, email free again, history kept", async () => {

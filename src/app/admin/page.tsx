@@ -136,7 +136,7 @@ export default function Admin() {
     try { await api(`/api/users/${r.id}`, { deactivated: !r.deactivated }); setEditing({ ...r, deactivated: !r.deactivated }); setEditMsg(r.deactivated ? `${r.name} can sign in again.` : `${r.name} is deactivated and signed out.`); load(); } catch (e) { setEditMsg((e as Error).message); }
   }
 
-  // admin only: change a manager's or employee's email or password, or delete the account (Restrict/Deactivate: managers too)
+  // admin only: change a manager's or employee's email, or delete the account (Restrict, Deactivate, password reset: managers too, for employees)
   async function changeEmail(ev: React.FormEvent<HTMLFormElement>, r: Person) {
     ev.preventDefault();
     const email = String(new FormData(ev.currentTarget).get("email")).trim();
@@ -350,6 +350,7 @@ export default function Admin() {
                 <label className="flex-1 min-w-0 text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" className="block w-full min-h-11 border rounded px-3" /></label>
                 <button type="submit" className={`${outlineBtn} shrink-0`}>Save</button>
               </form>
+              </>}
               <form onSubmit={(e) => resetPassword(e, editing)} className="space-y-1">
                 <div className="flex gap-2 items-end">
                   <label className="flex-1 min-w-0 text-sm">New password (8+), give it to them<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full min-h-11 border rounded px-3" /></label>
@@ -357,7 +358,6 @@ export default function Admin() {
                 </div>
                 <p className="text-xs text-slate-600">Their old password stops working. To also sign them out now, Deactivate them.</p>
               </form>
-              </>}
               <div className="flex flex-wrap items-center gap-2 border-t pt-4">
                 {me?.role === "admin" && <button type="button" onClick={() => deleteAccount(editing)} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete account</button>}
                 <form method="dialog" className="ml-auto"><button data-close className="min-h-12 px-4 rounded bg-slate-800 text-white font-medium">Close</button></form>

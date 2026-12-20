@@ -54,7 +54,7 @@ export async function setDeactivated(viewer: { id: number; role: Role }, userId:
   return rowCount === 1;
 }
 
-/** Only an admin changes sign-in details or deletes, and only managers' and employees' accounts, never their own.
+/** Only an admin changes emails or deletes, and only managers' and employees' accounts, never their own.
  * (A super admin who manages admins is future scope.) */
 const adminTarget = (viewer: { id: number; role: Role }, userId: number) => viewer.role === "admin" && userId !== viewer.id;
 const MANAGED = ["inventory_manager", "employee"];
@@ -70,12 +70,13 @@ export async function setEmail(viewer: { id: number; role: Role }, userId: numbe
   }
 }
 
-/** Reset someone's password (they forgot it). A session they already have keeps working until it expires (12 h);
- * to sign someone out now, deactivate them. shortcut: no session revocation; add a sessions_valid_after column if resets are used for stolen accounts. */
+/** Reset someone's password (they forgot it): an admin for managers and employees, a manager for employees; never your own.
+ * A session they already have keeps working until it expires (12 h); to sign someone out now, deactivate them.
+ * shortcut: no session revocation; add a sessions_valid_after column if resets are used for stolen accounts. */
 export async function setPassword(viewer: { id: number; role: Role }, userId: number, password: string): Promise<boolean> {
-  if (!adminTarget(viewer, userId)) return false;
+  if (userId === viewer.id) return false;
   const { rowCount } = await pool.query("UPDATE users SET password_hash = $2 WHERE id = $1 AND role = ANY($3) AND deleted_at IS NULL",
-    [userId, await bcrypt.hash(password, 10), MANAGED]);
+    [userId, await bcrypt.hash(password, 10), CAN_CREATE[viewer.role]]);
   return rowCount === 1;
 }
 
