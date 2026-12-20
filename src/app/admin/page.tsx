@@ -125,16 +125,16 @@ export default function Admin() {
   // a restricted employee can't Check out or add Items; Verify and Return still work so equipment comes back
   async function restrict(r: Person) {
     if (!r.restricted && !confirm(`Restrict ${r.name} from checking out?`)) return;
-    try { await api(`/api/users/${r.id}`, { restricted: !r.restricted }); load(); } catch (e) { setErr((e as Error).message); }
+    try { await api(`/api/users/${r.id}`, { restricted: !r.restricted }); setEditing({ ...r, restricted: !r.restricted }); setEditMsg(r.restricted ? `${r.name} can check out again.` : `${r.name} is restricted from Check out.`); load(); } catch (e) { setEditMsg((e as Error).message); }
   }
 
   // instead of deleting: the account can't sign in and its open session ends; its Trips and history stay
   async function deactivate(r: Person) {
     if (!r.deactivated && !confirm(`Deactivate ${r.name}? They can't sign in until reactivated. Nothing is deleted.`)) return;
-    try { await api(`/api/users/${r.id}`, { deactivated: !r.deactivated }); load(); } catch (e) { setErr((e as Error).message); }
+    try { await api(`/api/users/${r.id}`, { deactivated: !r.deactivated }); setEditing({ ...r, deactivated: !r.deactivated }); setEditMsg(r.deactivated ? `${r.name} can sign in again.` : `${r.name} is deactivated and signed out.`); load(); } catch (e) { setEditMsg((e as Error).message); }
   }
 
-  // admin only: change a manager's or employee's email or password, or delete the account
+  // admin only: change a manager's or employee's email or password, or delete the account (Restrict/Deactivate: managers too)
   async function changeEmail(ev: React.FormEvent<HTMLFormElement>, r: Person) {
     ev.preventDefault();
     const email = String(new FormData(ev.currentTarget).get("email")).trim();
@@ -270,9 +270,9 @@ export default function Admin() {
             <button type="submit" className="min-h-11 px-4 rounded bg-slate-800 text-white">Create {person.role === "inventory_manager" ? "manager" : "employee"} account</button>
           </form>
           {peopleMsg && <p role="status" className="p-3 rounded bg-green-100 text-green-800 text-sm">{peopleMsg}</p>}
-          <div className="flex flex-wrap gap-3 items-center">
-            <label className="text-sm">Search<input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or email" className="block border rounded px-3 py-2" /></label>
-            <label className="text-sm flex items-center gap-2 min-h-11 self-end"><input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.target.checked)} className="size-5" />Hide deactivated</label>
+          <div className="flex flex-wrap gap-3 items-end">
+            <label className="text-sm">Search<input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or email" className="block min-h-11 border rounded px-3" /></label>
+            <label className="text-sm flex items-center gap-2 min-h-11"><input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.target.checked)} className="size-5" />Hide deactivated</label>
           </div>
           <Table caption="People" rows={shownPeople} cols={[
             ["name", "Name"], ["email", "Email"],
@@ -281,39 +281,44 @@ export default function Admin() {
             ["out", "Out"],
             ["missing", "Missing", (r) => <span className={r.missing ? "text-red-700 font-medium" : ""}>{r.missing}</span>],
             ["restricted", "Check out", (r) => (r.role !== "employee" || r.deactivated ? "-" : (
-              <span className="flex items-center gap-2 whitespace-nowrap">
-                {r.restricted ? <span className="px-2 py-1 rounded bg-yellow-100 text-yellow-900 font-medium">Restricted</span> : <span className="text-green-800">Allowed</span>}
-                <button type="button" onClick={() => restrict(r)} aria-label={`${r.restricted ? "Lift restriction for" : "Restrict"} ${r.name}`} className={r.restricted ? outlineBtn : "min-h-11 px-3 rounded bg-yellow-400 text-yellow-950 text-sm font-semibold"}>{r.restricted ? "Lift" : "Restrict"}</button>
-              </span>
+              r.restricted ? <span className="px-2 py-1 rounded bg-yellow-100 text-yellow-900 font-medium">Restricted</span> : <span className="text-green-800">Allowed</span>
             ))],
             ["deactivated", "Account", (r) => (r.id === me?.id ? "you" : r.role === "admin" ? "-" : (
-              <span className="flex items-center gap-2 whitespace-nowrap">
-                {r.deactivated ? <span className="text-slate-500 font-medium">Deactivated</span> : <span className="text-green-800">Active</span>}
-                <button type="button" onClick={() => deactivate(r)} aria-label={`${r.deactivated ? "Reactivate" : "Deactivate"} ${r.name}`} className={`min-h-11 px-3 rounded text-white text-sm font-medium ${r.deactivated ? "bg-green-700" : "bg-red-600"}`}>{r.deactivated ? "Reactivate" : "Deactivate"}</button>
-              </span>
+              r.deactivated ? <span className="text-slate-500 font-medium">Deactivated</span> : <span className="text-green-800">Active</span>
             ))],
-            ...(me?.role === "admin" ? [["id", "Edit", (r: Person) => (r.id === me.id || r.role === "admin" ? "-" : (
+            // managers see only employees; the server checks who may change whom
+            ["id", "Edit", (r) => (r.id === me?.id || r.role === "admin" ? "-" : (
               <button type="button" onClick={() => { setEditMsg(""); setEditing(r); }} aria-label={`Edit ${r.name}`} className={outlineBtn}>Edit</button>
-            ))]] satisfies Col<Person>[] : []),
+            ))],
           ]} />
           {editing && (
             // native modal: the browser makes the page inert, moves focus in, closes on Esc/back, and returns focus to Edit
-            <dialog ref={(d) => { if (d && !d.open) d.showModal(); }} onClose={() => setEditing(null)} aria-labelledby={editTitle}
+            <dialog ref={(d) => { if (d && !d.open) { d.showModal(); d.querySelector<HTMLButtonElement>("[data-close]")?.focus(); } }} onClose={() => setEditing(null)} aria-labelledby={editTitle}
               className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg p-4 space-y-4 text-slate-900 backdrop:bg-black/50">
               <h1 id={editTitle} className="text-lg font-semibold">Edit {editing.name}</h1>
               {editMsg && <p role="status" className="p-2 rounded bg-slate-100 text-sm">{editMsg}</p>}
-              <form onSubmit={(e) => changeEmail(e, editing)} className="space-y-2">
-                <label className="block text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" autoFocus className="block w-full border rounded px-3 py-2" /></label>
-                <button type="submit" className={outlineBtn}>Save email</button>
+              <div className="flex flex-wrap gap-2">
+                {editing.role === "employee" && !editing.deactivated && (
+                  <button type="button" onClick={() => restrict(editing)} className={editing.restricted ? outlineBtn : "min-h-11 px-3 rounded bg-yellow-400 text-yellow-950 text-sm font-semibold"}>{editing.restricted ? "Lift restriction" : "Restrict from Check out"}</button>
+                )}
+                <button type="button" onClick={() => deactivate(editing)} className={`min-h-11 px-3 rounded text-white text-sm font-medium ${editing.deactivated ? "bg-green-700" : "bg-red-600"}`}>{editing.deactivated ? "Reactivate" : "Deactivate"}</button>
+              </div>
+              {me?.role === "admin" && <>
+              <form onSubmit={(e) => changeEmail(e, editing)} className="flex gap-2 items-end">
+                <label className="flex-1 min-w-0 text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" className="block w-full min-h-11 border rounded px-3" /></label>
+                <button type="submit" className={`${outlineBtn} shrink-0`}>Save</button>
               </form>
-              <form onSubmit={(e) => resetPassword(e, editing)} className="space-y-2">
-                <label className="block text-sm">New password (8+), give it to them<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full border rounded px-3 py-2" /></label>
+              <form onSubmit={(e) => resetPassword(e, editing)} className="space-y-1">
+                <div className="flex gap-2 items-end">
+                  <label className="flex-1 min-w-0 text-sm">New password (8+), give it to them<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full min-h-11 border rounded px-3" /></label>
+                  <button type="submit" className={`${outlineBtn} shrink-0`}>Reset</button>
+                </div>
                 <p className="text-xs text-slate-600">Their old password stops working. To also sign them out now, Deactivate them.</p>
-                <button type="submit" className={outlineBtn}>Reset password</button>
               </form>
-              <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-                <button type="button" onClick={() => deleteAccount(editing)} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete account</button>
-                <form method="dialog"><button className="min-h-12 px-4 rounded bg-slate-800 text-white font-medium">Close</button></form>
+              </>}
+              <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+                {me?.role === "admin" && <button type="button" onClick={() => deleteAccount(editing)} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete account</button>}
+                <form method="dialog" className="ml-auto"><button data-close className="min-h-12 px-4 rounded bg-slate-800 text-white font-medium">Close</button></form>
               </div>
             </dialog>
           )}
