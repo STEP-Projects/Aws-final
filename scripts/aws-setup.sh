@@ -139,7 +139,12 @@ AUTH_SECRET="$(get AUTH_SECRET)"; AUTH_SECRET="${AUTH_SECRET:-$(openssl rand -he
 put_env "$(jq -nc --arg db "postgres://postgres:$PW_ENC@$ENDPOINT:5432/assets" --arg auth "$AUTH_SECRET" --arg b "$BUCKET" --arg r "$AWS_REGION" \
   '{DATABASE_URL:$db, DATABASE_SSL:"true", AUTH_SECRET:$auth, S3_BUCKET:$b, S3_REGION:$r,
     _LIVE_UPDATES:"[{\"name\":\"Node.js version\",\"pkg\":\"node\",\"type\":\"nvm\",\"version\":\"22\"}]"}')"
-aws amplify update-app --app-id "$APP_ID" --compute-role-arn "$ROLE_ARN" >/dev/null
+# A role created seconds ago isn't usable by Amplify yet ("cannot be assumed"): retry for up to a minute.
+for i in 1 2 3 4 5 6 7; do
+  ERR="$(aws amplify update-app --app-id "$APP_ID" --compute-role-arn "$ROLE_ARN" 2>&1 >/dev/null)" && break
+  grep -q "cannot be assumed" <<<"$ERR" && [ "$i" -lt 7 ] || die "$ERR"
+  echo "Waiting for the new role to be usable..."; sleep 10
+done
 URL="https://main.$(aws amplify get-app --app-id "$APP_ID" --query app.defaultDomain --output text)"
 # Replaces the bucket's CORS rules: the app URL, plus localhost for local development.
 aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration "$(jq -nc --arg u "$URL" \
