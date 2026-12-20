@@ -13,7 +13,8 @@ const notFound = () => Response.json({ error: "No account you can change with th
 
 // { restricted }: block an employee from Check out (e.g. until compensation is paid), or lift it.
 // { deactivated }: the account can't sign in, or reactivate it.
-// Admin only, managers' and employees' accounts: { email }, { password } (reset), { deleted: true } (data kept).
+// { password } (reset): an admin for managers and employees, a manager for employees.
+// Admin only, managers' and employees' accounts: { email }, { deleted: true } (data kept).
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const s = await guard("inventory_manager");
   if (s instanceof Response) return s;

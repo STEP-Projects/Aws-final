@@ -12,7 +12,7 @@ import type { Person } from "@/lib/users";
 import TripHistory from "@/components/TripHistory";
 import type { WriteOffResponse } from "@/app/api/writeoff/route";
 
-const TABS = ["Dashboard", "Items", "Categories", "History", "People"] as const;
+const TABS = ["Dashboard", "Items", "History", "People"] as const; // Categories: the Items filter shows them, Add Item creates them
 const outlineBtn = "min-h-11 px-3 rounded border border-slate-500 bg-white text-slate-800 text-sm font-medium";
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -47,7 +47,8 @@ export default function Admin() {
   const [cats, setCats] = useState<Category[]>([]);
   const [err, setErr] = useState("");
   const [name, setName] = useState("");
-  const [cat, setCat] = useState(""); // typed Category name: an existing one or a new one
+  const [cat, setCat] = useState(""); // Category name: an existing one or a new one
+  const [newCat, setNewCat] = useState(false); // "+ New category…" picked: cat is typed
   const [qty, setQty] = useState(1);
   const [qtyText, setQtyText] = useState("1"); // what is typed; clamped into qty when the field is left
   const [files, setFiles] = useState<(File | null)[]>([null]); // one photo per unit
@@ -61,6 +62,7 @@ export default function Admin() {
   const [editing, setEditing] = useState<Person | null>(null); // the account open in the Edit dialog (admin)
   const [editMsg, setEditMsg] = useState("");
   const editTitle = useId();
+  const [itemCat, setItemCat] = useState(""); // Items tab filter; "" = all items
   const [picked, setPicked] = useState<string[]>([]); // barcodes whose label is worn and gets reprinted
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
@@ -108,7 +110,7 @@ export default function Admin() {
       try { photo_keys = await Promise.all(files.map((f) => upload(f!))); }
       catch (err) { if ((err as { status?: number }).status !== 501) throw err; } // 501: this server has no photo storage; add without photos
       const r = await api<AddItemsResponse>("/api/items", { name, category: cat, quantity: qty, photo_keys });
-      setAdded(r); setName(""); setCat(""); setQuantity("1"); setFiles([null]); form.reset(); load();
+      setAdded(r); setName(""); setCat(""); setNewCat(false); setQuantity("1"); setFiles([null]); form.reset(); load();
     } catch (err) { setErr((err as Error).message); } finally { setBusy(false); }
   }
 
@@ -125,16 +127,16 @@ export default function Admin() {
   // a restricted employee can't Check out or add Items; Verify and Return still work so equipment comes back
   async function restrict(r: Person) {
     if (!r.restricted && !confirm(`Restrict ${r.name} from checking out?`)) return;
-    try { await api(`/api/users/${r.id}`, { restricted: !r.restricted }); load(); } catch (e) { setErr((e as Error).message); }
+    try { await api(`/api/users/${r.id}`, { restricted: !r.restricted }); setEditing({ ...r, restricted: !r.restricted }); setEditMsg(r.restricted ? `${r.name} can check out again.` : `${r.name} is restricted from Check out.`); load(); } catch (e) { setEditMsg((e as Error).message); }
   }
 
   // instead of deleting: the account can't sign in and its open session ends; its Trips and history stay
   async function deactivate(r: Person) {
     if (!r.deactivated && !confirm(`Deactivate ${r.name}? They can't sign in until reactivated. Nothing is deleted.`)) return;
-    try { await api(`/api/users/${r.id}`, { deactivated: !r.deactivated }); load(); } catch (e) { setErr((e as Error).message); }
+    try { await api(`/api/users/${r.id}`, { deactivated: !r.deactivated }); setEditing({ ...r, deactivated: !r.deactivated }); setEditMsg(r.deactivated ? `${r.name} can sign in again.` : `${r.name} is deactivated and signed out.`); load(); } catch (e) { setEditMsg((e as Error).message); }
   }
 
-  // admin only: change a manager's or employee's email or password, or delete the account
+  // admin only: change a manager's or employee's email, or delete the account (Restrict, Deactivate, password reset: managers too, for employees)
   async function changeEmail(ev: React.FormEvent<HTMLFormElement>, r: Person) {
     ev.preventDefault();
     const email = String(new FormData(ev.currentTarget).get("email")).trim();
@@ -160,11 +162,6 @@ export default function Admin() {
   const q = find.trim().toLowerCase();
   const shownPeople = people.filter((r) => !(hideOff && r.deactivated) && `${r.name} ${r.email}`.toLowerCase().includes(q));
 
-  async function addCat() {
-    const n = prompt("Category name");
-    if (n) api("/api/categories", { name: n }).then(load).catch((e) => setErr(e.message));
-  }
-
   return (
     <main className="max-w-5xl mx-auto p-4 space-y-4">
       {/* sticky: name, Refresh/Sign out and the section tabs stay in view */}
@@ -179,20 +176,54 @@ export default function Admin() {
       </div>
       {err && <p role="alert" className="p-3 rounded bg-red-100 text-red-800 text-sm">{err}</p>}
 
-      {tab === "Dashboard" && dash && (
-        <div className="space-y-4">
+      {tab === "Dashboard" && dash && (() => {
+        // one open Trip per employee: group what's out by Trip, overdue Trips first
+        const byTrip = new Map<string, Item[]>();
+        for (const i of dash.out) { const k = `${i.holder}|${i.destination}|${i.due_at}`; byTrip.set(k, [...(byTrip.get(k) ?? []), i]); }
+        const trips = [...byTrip.values()]
+          .sort((x, y) => Number(!!y[0].overdue) - Number(!!x[0].overdue) || x[0].due_at!.localeCompare(y[0].due_at!));
+        return (
+        <div className="space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[["Available", dash.available, "text-green-700"], ["Checked out", dash.checked_out, "text-blue-700"], ["Missing", dash.missing, "text-red-700"], ["Lost", dash.lost, "text-slate-700"]].map(([l, n, c]) => (
               <div key={l as string} className="bg-white rounded-lg p-4"><div className={`text-3xl font-semibold ${c}`}>{n}</div><div className="text-sm text-slate-500">{l}</div></div>
             ))}
           </div>
-          <h2 className="font-medium text-red-700">Missing items</h2>
-          <Table caption="Missing items" rows={dash.missing_items} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Last holder"], ["destination", "Event"],
-            ...(canEdit ? [["id", "Action", (r) => <button type="button" onClick={() => writeOff(r)} className="min-h-11 whitespace-nowrap text-sm underline">Write off (paid)</button>] as Col<Item>] : [])]} />
-          <h2 className="font-medium">Currently out ({dash.out.length}, {dash.overdue.length} overdue)</h2>
-          <Table caption="Items currently out" rows={dash.out} cols={[["barcode", "Barcode"], ["name", "Item"], ["holder", "Holder"], ["destination", "Destination"], ["due_at", "Due", (r) => <span className={r.overdue ? "text-red-700 font-medium" : ""}>{fmt(r.due_at!)}{r.overdue && " (overdue)"}</span>]]} />
+
+          <section aria-labelledby="dash-missing" className="space-y-2">
+            <h2 id="dash-missing" className="font-semibold">Missing <span className="font-normal text-slate-500">({dash.missing_items.length})</span></h2>
+            {dash.missing_items.length === 0
+              ? <p className="bg-white rounded-lg p-4 text-sm text-green-800">Nothing missing.</p>
+              : <ul className="space-y-2">{dash.missing_items.map((r) => (
+                <li key={r.barcode} className="bg-white rounded-lg p-3 border-l-4 border-red-600 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="flex-1 min-w-48">
+                    <p className="font-medium">{r.name} <span className="font-mono text-xs text-slate-500 whitespace-nowrap">{r.barcode}</span></p>
+                    <p className="text-sm text-slate-600">Last with {r.holder ?? "-"} · {r.destination ?? "-"}</p>
+                  </div>
+                  {canEdit && <button type="button" onClick={() => writeOff(r)} className={outlineBtn}>Write off (paid)</button>}
+                </li>
+              ))}</ul>}
+          </section>
+
+          <section aria-labelledby="dash-out" className="space-y-2">
+            <h2 id="dash-out" className="font-semibold">Out now <span className="font-normal text-slate-500">({dash.out.length} Items on {trips.length} {trips.length === 1 ? "Trip" : "Trips"}{dash.overdue.length > 0 && `, ${dash.overdue.length} overdue`})</span></h2>
+            {trips.length === 0
+              ? <p className="bg-white rounded-lg p-4 text-sm text-slate-600">Nothing is out.</p>
+              : <ul className="space-y-2">{trips.map((t) => (
+                <li key={`${t[0].holder}|${t[0].destination}|${t[0].due_at}`} className={`bg-white rounded-lg p-3 border-l-4 ${t[0].overdue ? "border-red-600" : "border-blue-600"}`}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <p className="font-medium">{t[0].holder} · {t[0].destination}</p>
+                    <p className={`text-sm ${t[0].overdue ? "text-red-700 font-semibold" : "text-slate-600"}`}>{t[0].overdue ? "Overdue: was due " : "Due "}{fmt(t[0].due_at!)}</p>
+                  </div>
+                  <ul className="mt-1 text-sm text-slate-700">{t.map((i) => (
+                    <li key={i.barcode}>{i.name} <span className="font-mono text-xs text-slate-500 whitespace-nowrap">{i.barcode}</span></li>
+                  ))}</ul>
+                </li>
+              ))}</ul>}
+          </section>
         </div>
-      )}
+        );
+      })()}
 
       {tab === "Items" && (
         <div className="space-y-3">
@@ -200,9 +231,14 @@ export default function Admin() {
             <form onSubmit={addItem} className="bg-white rounded-lg p-3 space-y-3">
               <div className="flex flex-wrap gap-2 items-end">
                 <label className="text-sm">Item name<input required value={name} onChange={(e) => setName(e.target.value)} className="block border rounded px-3 py-2" /></label>
-                <label className="text-sm">Category<input required list="category-names" value={cat} onChange={(e) => setCat(e.target.value)} autoComplete="off" placeholder="Pick or type a new one" className="block border rounded px-3 py-2" /></label>
-                <datalist id="category-names">{cats.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-                {cat.trim() && !cats.some((c) => c.name.toLowerCase() === cat.trim().toLowerCase()) && <span className="text-sm text-slate-600 self-center">New Category: {cat.trim()}</span>}
+                <label className="text-sm">Category
+                  <select required value={newCat ? "new" : String(cats.find((c) => c.name === cat)?.id ?? "")} onChange={(e) => { const v = e.target.value; setNewCat(v === "new"); setCat(cats.find((c) => String(c.id) === v)?.name ?? ""); }} className="block min-h-11 border rounded px-2 bg-white">
+                    <option value="" disabled>Choose…</option>
+                    {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    <option value="new">+ New category…</option>
+                  </select>
+                </label>
+                {newCat && <label className="text-sm">New category name<input required autoFocus value={cat} onChange={(e) => setCat(e.target.value)} autoComplete="off" className="block min-h-11 border rounded px-3" /></label>}
                 <label className="text-sm">Quantity<input type="number" min={1} max={50} value={qtyText} onChange={(e) => setQtyText(e.target.value)} onBlur={(e) => setQuantity(e.target.value)} className="block border rounded px-3 py-2 w-20" /></label>
               </div>
               <fieldset>
@@ -233,14 +269,20 @@ export default function Admin() {
               <a href={`/admin/labels?barcodes=${added.map((a) => a.barcode).join(",")}`} target="_blank" className="underline">Print these labels</a>
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <span className="text-sm text-slate-600">Worn label? Tick the Items, then print new ones with the same barcode.</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-sm flex items-center gap-2">Category
+              <select value={itemCat} onChange={(e) => setItemCat(e.target.value)} className="min-h-11 border rounded px-2 bg-white">
+                <option value="">All items ({items.length})</option>
+                {cats.map((c) => <option key={c.id} value={c.name}>{c.name} ({items.filter((i) => i.category === c.name).length})</option>)}
+              </select>
+            </label>
+            <span className="ml-auto text-sm text-slate-600">Worn label? Tick the Items, then print new ones with the same barcode.</span>
             {picked.length > 0
               ? <a href={`/admin/labels?barcodes=${picked.join(",")}`} target="_blank" className="min-h-11 px-4 grid place-items-center rounded bg-slate-800 text-white text-sm">Print labels ({picked.length})</a>
               : <button type="button" disabled className="min-h-11 px-4 rounded bg-slate-800 text-white text-sm opacity-40">Print labels</button>}
             {picked.length > 0 && <button type="button" onClick={() => setPicked([])} className="min-h-11 text-sm underline">Clear</button>}
           </div>
-          <Table caption="All items" rows={items} cols={[
+          <Table caption={itemCat || "All items"} rows={itemCat ? items.filter((i) => i.category === itemCat) : items} cols={[
             ["id", "Print", (r) => (
               <label className="-my-2 size-11 grid place-items-center">
                 <input type="checkbox" aria-label={`Print a new label for ${r.barcode}`} checked={picked.includes(r.barcode)}
@@ -270,9 +312,9 @@ export default function Admin() {
             <button type="submit" className="min-h-11 px-4 rounded bg-slate-800 text-white">Create {person.role === "inventory_manager" ? "manager" : "employee"} account</button>
           </form>
           {peopleMsg && <p role="status" className="p-3 rounded bg-green-100 text-green-800 text-sm">{peopleMsg}</p>}
-          <div className="flex flex-wrap gap-3 items-center">
-            <label className="text-sm">Search<input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or email" className="block border rounded px-3 py-2" /></label>
-            <label className="text-sm flex items-center gap-2 min-h-11 self-end"><input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.target.checked)} className="size-5" />Hide deactivated</label>
+          <div className="flex flex-wrap gap-3 items-end">
+            <label className="text-sm">Search<input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or email" className="block min-h-11 border rounded px-3" /></label>
+            <label className="text-sm flex items-center gap-2 min-h-11"><input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.target.checked)} className="size-5" />Hide deactivated</label>
           </div>
           <Table caption="People" rows={shownPeople} cols={[
             ["name", "Name"], ["email", "Email"],
@@ -281,51 +323,50 @@ export default function Admin() {
             ["out", "Out"],
             ["missing", "Missing", (r) => <span className={r.missing ? "text-red-700 font-medium" : ""}>{r.missing}</span>],
             ["restricted", "Check out", (r) => (r.role !== "employee" || r.deactivated ? "-" : (
-              <span className="flex items-center gap-2 whitespace-nowrap">
-                {r.restricted ? <span className="px-2 py-1 rounded bg-yellow-100 text-yellow-900 font-medium">Restricted</span> : <span className="text-green-800">Allowed</span>}
-                <button type="button" onClick={() => restrict(r)} aria-label={`${r.restricted ? "Lift restriction for" : "Restrict"} ${r.name}`} className={r.restricted ? outlineBtn : "min-h-11 px-3 rounded bg-yellow-400 text-yellow-950 text-sm font-semibold"}>{r.restricted ? "Lift" : "Restrict"}</button>
-              </span>
+              r.restricted ? <span className="px-2 py-1 rounded bg-yellow-100 text-yellow-900 font-medium">Restricted</span> : <span className="text-green-800">Allowed</span>
             ))],
             ["deactivated", "Account", (r) => (r.id === me?.id ? "you" : r.role === "admin" ? "-" : (
-              <span className="flex items-center gap-2 whitespace-nowrap">
-                {r.deactivated ? <span className="text-slate-500 font-medium">Deactivated</span> : <span className="text-green-800">Active</span>}
-                <button type="button" onClick={() => deactivate(r)} aria-label={`${r.deactivated ? "Reactivate" : "Deactivate"} ${r.name}`} className={`min-h-11 px-3 rounded text-white text-sm font-medium ${r.deactivated ? "bg-green-700" : "bg-red-600"}`}>{r.deactivated ? "Reactivate" : "Deactivate"}</button>
-              </span>
+              r.deactivated ? <span className="text-slate-500 font-medium">Deactivated</span> : <span className="text-green-800">Active</span>
             ))],
-            ...(me?.role === "admin" ? [["id", "Edit", (r: Person) => (r.id === me.id || r.role === "admin" ? "-" : (
+            // managers see only employees; the server checks who may change whom
+            ["id", "Edit", (r) => (r.id === me?.id || r.role === "admin" ? "-" : (
               <button type="button" onClick={() => { setEditMsg(""); setEditing(r); }} aria-label={`Edit ${r.name}`} className={outlineBtn}>Edit</button>
-            ))]] satisfies Col<Person>[] : []),
+            ))],
           ]} />
           {editing && (
             // native modal: the browser makes the page inert, moves focus in, closes on Esc/back, and returns focus to Edit
-            <dialog ref={(d) => { if (d && !d.open) d.showModal(); }} onClose={() => setEditing(null)} aria-labelledby={editTitle}
+            <dialog ref={(d) => { if (d && !d.open) { d.showModal(); d.querySelector<HTMLButtonElement>("[data-close]")?.focus(); } }} onClose={() => setEditing(null)} aria-labelledby={editTitle}
               className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg p-4 space-y-4 text-slate-900 backdrop:bg-black/50">
               <h1 id={editTitle} className="text-lg font-semibold">Edit {editing.name}</h1>
               {editMsg && <p role="status" className="p-2 rounded bg-slate-100 text-sm">{editMsg}</p>}
-              <form onSubmit={(e) => changeEmail(e, editing)} className="space-y-2">
-                <label className="block text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" autoFocus className="block w-full border rounded px-3 py-2" /></label>
-                <button type="submit" className={outlineBtn}>Save email</button>
+              <div className="flex flex-wrap gap-2">
+                {editing.role === "employee" && !editing.deactivated && (
+                  <button type="button" onClick={() => restrict(editing)} className={editing.restricted ? outlineBtn : "min-h-11 px-3 rounded bg-yellow-400 text-yellow-950 text-sm font-semibold"}>{editing.restricted ? "Lift restriction" : "Restrict from Check out"}</button>
+                )}
+                <button type="button" onClick={() => deactivate(editing)} className={`min-h-11 px-3 rounded text-white text-sm font-medium ${editing.deactivated ? "bg-green-700" : "bg-red-600"}`}>{editing.deactivated ? "Reactivate" : "Deactivate"}</button>
+              </div>
+              {me?.role === "admin" && <>
+              <form onSubmit={(e) => changeEmail(e, editing)} className="flex gap-2 items-end">
+                <label className="flex-1 min-w-0 text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" className="block w-full min-h-11 border rounded px-3" /></label>
+                <button type="submit" className={`${outlineBtn} shrink-0`}>Save</button>
               </form>
-              <form onSubmit={(e) => resetPassword(e, editing)} className="space-y-2">
-                <label className="block text-sm">New password (8+), give it to them<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full border rounded px-3 py-2" /></label>
+              </>}
+              <form onSubmit={(e) => resetPassword(e, editing)} className="space-y-1">
+                <div className="flex gap-2 items-end">
+                  <label className="flex-1 min-w-0 text-sm">New password (8+), give it to them<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full min-h-11 border rounded px-3" /></label>
+                  <button type="submit" className={`${outlineBtn} shrink-0`}>Reset</button>
+                </div>
                 <p className="text-xs text-slate-600">Their old password stops working. To also sign them out now, Deactivate them.</p>
-                <button type="submit" className={outlineBtn}>Reset password</button>
               </form>
-              <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-                <button type="button" onClick={() => deleteAccount(editing)} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete account</button>
-                <form method="dialog"><button className="min-h-12 px-4 rounded bg-slate-800 text-white font-medium">Close</button></form>
+              <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+                {me?.role === "admin" && <button type="button" onClick={() => deleteAccount(editing)} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete account</button>}
+                <form method="dialog" className="ml-auto"><button data-close className="min-h-12 px-4 rounded bg-slate-800 text-white font-medium">Close</button></form>
               </div>
             </dialog>
           )}
         </div>
       )}
 
-      {tab === "Categories" && (
-        <div className="space-y-3">
-          {canEdit && <button onClick={addCat} className="px-4 py-2 rounded bg-slate-800 text-white text-sm">Add category</button>}
-          <Table caption="Categories" rows={cats} cols={[["name", "Category"], ["items", "Items"]]} />
-        </div>
-      )}
 
       {tab === "History" && <div className="max-w-2xl"><TripHistory all key={rev} /></div>}
     </main>

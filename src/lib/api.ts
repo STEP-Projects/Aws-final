@@ -25,9 +25,9 @@ export function useMe() {
   return me;
 }
 
-/** Asks first (a mis-tap on a phone would lose scans not yet submitted), then signs out. */
-export async function logout(router: ReturnType<typeof useRouter>) {
-  if (!confirm("Sign out? Anything you scanned but didn't submit is lost.")) return;
+/** Asks first (a mis-tap on a phone would lose unsubmitted work), then signs out. */
+export async function logout(router: ReturnType<typeof useRouter>, question = "Sign out?") {
+  if (!confirm(question)) return;
   await api("/api/auth/logout", {});
   router.replace("/login");
 }
