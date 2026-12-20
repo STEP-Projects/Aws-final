@@ -61,6 +61,7 @@ export default function Admin() {
   const [editing, setEditing] = useState<Person | null>(null); // the account open in the Edit dialog (admin)
   const [editMsg, setEditMsg] = useState("");
   const editTitle = useId();
+  const [itemCat, setItemCat] = useState(""); // Items tab filter; "" = all items
   const [picked, setPicked] = useState<string[]>([]); // barcodes whose label is worn and gets reprinted
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
@@ -233,14 +234,20 @@ export default function Admin() {
               <a href={`/admin/labels?barcodes=${added.map((a) => a.barcode).join(",")}`} target="_blank" className="underline">Print these labels</a>
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <span className="text-sm text-slate-600">Worn label? Tick the Items, then print new ones with the same barcode.</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-sm flex items-center gap-2">Category
+              <select value={itemCat} onChange={(e) => setItemCat(e.target.value)} className="min-h-11 border rounded px-2 bg-white">
+                <option value="">All items ({items.length})</option>
+                {cats.map((c) => <option key={c.id} value={c.name}>{c.name} ({items.filter((i) => i.category === c.name).length})</option>)}
+              </select>
+            </label>
+            <span className="ml-auto text-sm text-slate-600">Worn label? Tick the Items, then print new ones with the same barcode.</span>
             {picked.length > 0
               ? <a href={`/admin/labels?barcodes=${picked.join(",")}`} target="_blank" className="min-h-11 px-4 grid place-items-center rounded bg-slate-800 text-white text-sm">Print labels ({picked.length})</a>
               : <button type="button" disabled className="min-h-11 px-4 rounded bg-slate-800 text-white text-sm opacity-40">Print labels</button>}
             {picked.length > 0 && <button type="button" onClick={() => setPicked([])} className="min-h-11 text-sm underline">Clear</button>}
           </div>
-          <Table caption="All items" rows={items} cols={[
+          <Table caption={itemCat || "All items"} rows={itemCat ? items.filter((i) => i.category === itemCat) : items} cols={[
             ["id", "Print", (r) => (
               <label className="-my-2 size-11 grid place-items-center">
                 <input type="checkbox" aria-label={`Print a new label for ${r.barcode}`} checked={picked.includes(r.barcode)}
