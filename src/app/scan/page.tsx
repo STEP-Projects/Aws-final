@@ -146,7 +146,7 @@ export default function Scan() {
           <h1 className="font-semibold">Hi {me?.name ?? "…"}</h1>
           <span className="flex shrink-0 gap-2">
             <button onClick={refresh} className="min-h-11 px-3 rounded border border-slate-500 bg-white text-slate-800 text-sm font-medium">Refresh</button>
-            <button onClick={() => logout(router)} className="min-h-11 px-3 rounded bg-slate-800 text-white text-sm font-medium">Sign out</button>
+            <button onClick={() => logout(router, "Sign out? Anything you scanned but didn't submit is lost.")} className="min-h-11 px-3 rounded bg-slate-800 text-white text-sm font-medium">Sign out</button>
           </span>
         </div>
         {tab === "scan" && step && (
