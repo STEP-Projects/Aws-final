@@ -1,5 +1,7 @@
 # AWS Setup Checklist (Simple English)
 
+> **Dec 21, 2026:** the live app was set up differently: Amplify with a **public** RDS database (the team's decision for the demo, see CONTEXT.md), using one script: [`docs/AWS_CLOUDSHELL.md`](AWS_CLOUDSHELL.md). This page is kept for the private-database option (future scope). The `management@demo.com` account below no longer exists (the role was removed); use `manager@demo.com`.
+
 This guide explains what is ready, what still needs setting up, and the database network choice that must be made before deployment.
 
 ## Region

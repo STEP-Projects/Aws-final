@@ -3,8 +3,9 @@
 Track company equipment that employees take to events: scan barcodes on a phone to check items out, verify them at the event, and return them at the office. Managers see what's out, overdue and missing, with a full history.
 
 - **Phone (installable PWA):** `/scan`: Check out, Verify, Return with the camera
-- **Admin:** `/admin`: dashboard, items, categories, history, printable barcode labels
+- **Admin:** `/admin`: dashboard (Missing Items, Trips out, overdue first), Items (Category filter, add with photos, printable barcode labels), History, People (accounts, restrict, deactivate, password reset)
 - **Stack:** Next.js 16, TypeScript, Tailwind, PostgreSQL (AWS RDS), S3 for photos, hosted on AWS Amplify
+- **Live** on AWS since Dec 21, 2026: every merge to `main` redeploys in about 3 minutes
 
 ## Start here
 
@@ -14,7 +15,8 @@ Track company equipment that employees take to events: scan barcodes on a phone 
 | [GLOSSARY.md](GLOSSARY.md) | the domain words: Item, Trip, Check out, Verify, Return, Movement |
 | [docs/CODEMAP.md](docs/CODEMAP.md) | what each file does, every API route, how a request flows |
 | [docs/DATABASE.md](docs/DATABASE.md) | tables, primary/foreign keys, relationships, diagram |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | deploy step by step: **A.** AWS (RDS + S3 + Amplify), **B.** Docker on any server |
+| [docs/AWS_CLOUDSHELL.md](docs/AWS_CLOUDSHELL.md) | **the AWS setup in one script** from CloudShell (how the live app was made), re-runs, admin password resets |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | deploy by hand: **A.** AWS console (RDS + S3 + Amplify), **B.** Docker on any server |
 
 ## Run locally
 
@@ -25,7 +27,11 @@ node --env-file=.env.local scripts/setup-db.mjs
 npm run dev                     # http://localhost:3000
 ```
 
-Demo logins (password `password123`): `employee@demo.com`, `manager@demo.com`, `admin@demo.com`.
+Demo logins (password `password123`): `employee@demo.com`, `manager@demo.com`, `admin@demo.com`. On AWS these passwords are changed by the setup script.
+
+## Roles
+
+**employee** scans (Check out, Verify, Return) · **manager** also adds Items, prints labels, sees the dashboard and history, manages employees · **admin** also manages managers, changes emails and deletes accounts (history kept). Admins themselves are managed on the database for now; a super admin is future scope (see [CONTEXT.md](CONTEXT.md)).
 
 ## Checks
 
