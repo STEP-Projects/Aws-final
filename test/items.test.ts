@@ -40,14 +40,20 @@ test("filters by status and barcode, newest first", async () => {
   assert.deepEqual(await findItems({ barcode: "AST-999999" }), []);
 });
 
-test("an Item with a photo gets a signed, 1-hour S3 URL for its key", async () => {
+test("an Item with a photo gets a signed S3 URL for its key, the same all hour so the browser can cache it", async () => {
   await pool.query("UPDATE items SET photo_key = 'items/abc-123' WHERE barcode = $1", [AST(1)]);
   const [item] = await findItems({ barcode: AST(1) });
   const url = new URL(item.photo_url!);
   assert.equal(url.host, "test-bucket.s3.ap-southeast-1.amazonaws.com");
   assert.equal(url.pathname, "/items/abc-123");
-  assert.equal(url.searchParams.get("X-Amz-Expires"), "3600");
+  assert.equal(url.searchParams.get("X-Amz-Expires"), "7200");
+  assert.equal(url.searchParams.get("response-cache-control"), "private, max-age=3600");
   assert.ok(url.searchParams.get("X-Amz-Signature"));
+  // valid for at least an hour from now
+  const d = url.searchParams.get("X-Amz-Date")!.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z");
+  assert.ok(Date.parse(d) + 7200_000 - Date.now() >= 3600_000 - 5000);
+  const [again] = await findItems({ barcode: AST(1) });
+  if (new Date().getMinutes() < 59) assert.equal(again.photo_url, item.photo_url); // not across the hour boundary
   assert.equal((await findItems({ barcode: AST(2) }))[0].photo_url, null);
 });
 
