@@ -3,7 +3,7 @@
 Track company equipment that employees take to events: scan barcodes on a phone to check items out, verify them at the event, and return them at the office. Managers see what's out, overdue and missing, with a full history.
 
 - **Phone (installable PWA):** `/scan`: Check out, Verify, Return with the camera
-- **Admin:** `/admin`: dashboard (Missing Items, Trips out, overdue first), Items (Category filter, add with photos, printable barcode labels), History, People (accounts, restrict, deactivate, password reset)
+- **Admin:** `/admin`: dashboard (Missing Items, Trips out, overdue first), Items (Category filter, add with photos, tap one for its details and history, delete, printable barcode labels), History, People (accounts, restrict, deactivate, password reset)
 - **Stack:** Next.js 16, TypeScript, Tailwind, PostgreSQL (AWS RDS), S3 for photos, hosted on AWS Amplify
 - **Live** on AWS since Dec 21, 2026: every merge to `main` redeploys in about 3 minutes
 

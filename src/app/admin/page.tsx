@@ -11,10 +11,34 @@ import type { PeopleResponse } from "@/app/api/users/route";
 import type { Person } from "@/lib/users";
 import TripHistory from "@/components/TripHistory";
 import type { WriteOffResponse } from "@/app/api/writeoff/route";
+import type { HistoryEntry } from "@/lib/history";
 
 const TABS = ["Dashboard", "Items", "History", "People"] as const; // Categories: the Items filter shows them, Add Item creates them
-const outlineBtn = "min-h-11 px-3 rounded border border-slate-500 bg-white text-slate-800 text-sm font-medium";
+// one button shape everywhere; the colour says what it does
+const btn = "min-h-11 px-4 rounded-md text-sm font-medium inline-flex items-center justify-center";
+const outlineBtn = `${btn} border border-slate-400 bg-white text-slate-800 hover:bg-slate-50`;
+const darkBtn = `${btn} bg-slate-800 text-white hover:bg-slate-700`;
+const yellowBtn = `${btn} bg-yellow-400 text-yellow-950 hover:bg-yellow-300`;
+const redBtn = `${btn} bg-red-600 text-white hover:bg-red-700`;
+const greenBtn = `${btn} bg-green-700 text-white hover:bg-green-800`;
+const bigRedBtn = "w-full min-h-12 rounded-md bg-red-700 text-white font-semibold hover:bg-red-800";
+const MOVEMENT: Record<HistoryEntry["type"], string> = { checkout: "Checked out", verified: "Verified at the event", missing: "Missing", checkin: "Returned", written_off: "Written off" };
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** Native modal: the page goes inert, focus moves to Close, Esc or the back gesture closes it, focus returns to the opener. */
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const id = useId();
+  return (
+    <dialog ref={(d) => { if (d && !d.open) { d.showModal(); d.querySelector<HTMLButtonElement>("[data-close]")?.focus(); } }} onClose={onClose} aria-labelledby={id}
+      className="m-auto w-[min(30rem,calc(100%-2rem))] max-h-[calc(100dvh-2rem)] rounded-xl p-0 text-slate-900 backdrop:bg-black/50">
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-white px-4 py-3">
+        <h1 id={id} className="text-lg font-semibold truncate">{title}</h1>
+        <form method="dialog"><button data-close className={outlineBtn}>Close</button></form>
+      </div>
+      <div className="p-4 space-y-4">{children}</div>
+    </dialog>
+  );
+}
 
 // [field, header, optional render]; the field must exist on the row type, so a renamed field fails tsc
 type Col<R> = [keyof R & string, string, ((r: R) => React.ReactNode)?];
@@ -61,7 +85,9 @@ export default function Admin() {
   const [hideOff, setHideOff] = useState(false); // hide deactivated accounts
   const [editing, setEditing] = useState<Person | null>(null); // the account open in the Edit dialog (admin)
   const [editMsg, setEditMsg] = useState("");
-  const editTitle = useId();
+  const [detail, setDetail] = useState<Item | null>(null); // the Item open in the details box
+  const [detailHist, setDetailHist] = useState<HistoryEntry[] | null>(null);
+  const [detailMsg, setDetailMsg] = useState("");
   const [itemCat, setItemCat] = useState(""); // Items tab filter; "" = all items
   const [picked, setPicked] = useState<string[]>([]); // barcodes whose label is worn and gets reprinted
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
@@ -76,6 +102,17 @@ export default function Admin() {
   // fetch-on-mount: load() only sets state after the requests resolve
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (me) load(); }, [me, load]);
+
+  function openItem(i: Item) {
+    setDetail(i); setDetailMsg(""); setDetailHist(null);
+    api<HistoryEntry[]>(`/api/history?barcode=${encodeURIComponent(i.barcode)}`).then(setDetailHist).catch((e) => setDetailMsg(e.message));
+  }
+
+  // the Item leaves every list and can't be checked out again; its history stays
+  async function deleteItem(i: Item) {
+    if (!confirm(`Delete ${i.name} (${i.barcode})?\n\nIt disappears from Items and Stock and its label stops working. Its history is kept.`)) return;
+    try { await api(`/api/items/${encodeURIComponent(i.barcode)}`, { deleted: true }); setDetail(null); setPicked((p) => p.filter((b) => b !== i.barcode)); load(); } catch (e) { setDetailMsg((e as Error).message); }
+  }
 
   // the employee paid compensation for a Missing Item: it becomes Lost and stops blocking their next Check out
   async function writeOff(r: Item) {
@@ -168,7 +205,7 @@ export default function Admin() {
       <div className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-3 pb-2 bg-slate-100/95 backdrop-blur border-b border-slate-200 space-y-2">
       <header className="flex justify-between items-center gap-3">
         <h1 className="text-lg font-semibold">Asset Tracker <span className="text-sm font-normal text-slate-500">· {me?.name} ({me?.role.replace("_", " ")})</span></h1>
-        <span className="flex shrink-0 gap-2"><button onClick={load} className={outlineBtn}>Refresh</button><button onClick={() => logout(router)} className="min-h-11 px-3 rounded bg-slate-800 text-white text-sm font-medium">Sign out</button></span>
+        <span className="flex shrink-0 gap-2"><button onClick={load} className={outlineBtn}>Refresh</button><button onClick={() => logout(router)} className={darkBtn}>Sign out</button></span>
       </header>
       <nav aria-label="Admin sections" className="flex gap-1 bg-slate-200 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
         {TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); load(); }} className={`px-2 sm:px-4 py-1.5 rounded-md text-sm ${tab === t ? "bg-white shadow font-medium" : ""}`}>{t}</button>)}
@@ -277,10 +314,10 @@ export default function Admin() {
               </select>
             </label>
             <span className="ml-auto text-sm text-slate-600">Worn label? Tick the Items, then print new ones with the same barcode.</span>
-            {picked.length > 0
-              ? <a href={`/admin/labels?barcodes=${picked.join(",")}`} target="_blank" className="min-h-11 px-4 grid place-items-center rounded bg-slate-800 text-white text-sm">Print labels ({picked.length})</a>
-              : <button type="button" disabled className="min-h-11 px-4 rounded bg-slate-800 text-white text-sm opacity-40">Print labels</button>}
-            {picked.length > 0 && <button type="button" onClick={() => setPicked([])} className="min-h-11 text-sm underline">Clear</button>}
+            {picked.length > 0 && <>
+              <button type="button" onClick={() => setPicked([])} className={outlineBtn}>Clear</button>
+              <a href={`/admin/labels?barcodes=${picked.join(",")}`} target="_blank" className={darkBtn}>Print labels ({picked.length})</a>
+            </>}
           </div>
           <Table caption={itemCat || "All items"} rows={itemCat ? items.filter((i) => i.category === itemCat) : items} cols={[
             ["id", "Print", (r) => (
@@ -291,10 +328,47 @@ export default function Admin() {
             )],
             ["photo_url", "Photo", (r) => (r.photo_url ? // eslint-disable-next-line @next/next/no-img-element
 <img src={r.photo_url} alt="" className="h-8 w-8 object-cover rounded" /> : null)],
-            ["barcode", "Barcode"], ["name", "Item"], ["category", "Category"],
+            ["barcode", "Barcode"],
+            ["name", "Item", (r) => <button type="button" onClick={() => openItem(r)} className="min-h-11 -my-2 text-left font-medium text-blue-700 hover:underline">{r.name}</button>],
+            ["category", "Category"],
             ["status", "Status", (r) => <span className={r.status === "missing" ? "text-red-700" : r.status === "checked_out" ? "text-blue-700" : r.status === "lost" ? "text-slate-500" : "text-green-700"}>{r.status.replace("_", " ")}</span>],
             ["condition", "Condition"], ["holder", "Holder"],
           ]} />
+          {detail && (
+            <Modal title={detail.name} onClose={() => setDetail(null)}>
+              {detail.photo_url && ( // eslint-disable-next-line @next/next/no-img-element
+                <img src={detail.photo_url} alt={`Photo of ${detail.name}`} className="w-full max-h-64 object-contain rounded-lg bg-slate-100" />
+              )}
+              {detailMsg && <p role="status" className="p-3 rounded-md bg-slate-100 text-sm">{detailMsg}</p>}
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                <dt className="text-slate-500">Barcode</dt><dd className="font-mono">{detail.barcode}</dd>
+                <dt className="text-slate-500">Category</dt><dd>{detail.category}</dd>
+                <dt className="text-slate-500">Status</dt><dd className={detail.status === "missing" ? "text-red-700 font-medium" : detail.status === "checked_out" ? "text-blue-700" : detail.status === "lost" ? "text-slate-500" : "text-green-700"}>{detail.status.replace("_", " ")}</dd>
+                <dt className="text-slate-500">Condition</dt><dd>{detail.condition}</dd>
+                {detail.holder && <><dt className="text-slate-500">With</dt><dd>{detail.holder} · {detail.destination}<br /><span className={detail.overdue ? "text-red-700 font-medium" : "text-slate-600"}>{detail.overdue ? "Overdue: was due " : "Due "}{fmt(detail.due_at!)}</span></dd></>}
+              </dl>
+              <section aria-label="History" className="space-y-1">
+                <h2 className="text-sm font-semibold">History</h2>
+                {!detailHist ? <p className="text-sm text-slate-500">Loading…</p> : detailHist.length === 0 ? <p className="text-sm text-slate-500">Never checked out yet.</p> : (
+                  <ol className="divide-y rounded-lg border text-sm">{detailHist.map((h) => (
+                    <li key={h.id} className="px-3 py-2">
+                      <span className="font-medium">{MOVEMENT[h.type]}</span>{h.type === "checkin" && h.condition ? ` (${h.condition})` : ""} · {h.employee}{h.location ? ` · ${h.location}` : ""}
+                      <span className="block text-xs text-slate-500">{fmt(h.at)}{h.notes ? ` · ${h.notes}` : ""}</span>
+                    </li>
+                  ))}</ol>
+                )}
+              </section>
+              <a href={`/admin/labels?barcodes=${detail.barcode}`} target="_blank" className={`${outlineBtn} w-full`}>Print its label</a>
+              {canEdit && (
+                <div className="border-t pt-4 space-y-1">
+                  {detail.status === "available" || detail.status === "lost"
+                    ? <button type="button" onClick={() => deleteItem(detail)} className={bigRedBtn}>Delete item</button>
+                    : <p className="text-sm text-slate-600 text-center">To delete it, Return it or write it off first.</p>}
+                  <p className="text-xs text-slate-600 text-center">Deleting keeps its history.</p>
+                </div>
+              )}
+            </Modal>
+          )}
         </div>
       )}
 
@@ -334,35 +408,41 @@ export default function Admin() {
             ))],
           ]} />
           {editing && (
-            // native modal: the browser makes the page inert, moves focus in, closes on Esc/back, and returns focus to Edit
-            <dialog ref={(d) => { if (d && !d.open) { d.showModal(); d.querySelector<HTMLButtonElement>("[data-close]")?.focus(); } }} onClose={() => setEditing(null)} aria-labelledby={editTitle}
-              className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg p-4 space-y-4 text-slate-900 backdrop:bg-black/50">
-              <h1 id={editTitle} className="text-lg font-semibold">Edit {editing.name}</h1>
-              {editMsg && <p role="status" className="p-2 rounded bg-slate-100 text-sm">{editMsg}</p>}
-              <div className="flex flex-wrap gap-2">
+            <Modal title={`Edit ${editing.name}`} onClose={() => setEditing(null)}>
+              <p className="text-sm text-slate-600">{editing.role === "inventory_manager" ? "Manager" : "Employee"} · {editing.email}</p>
+              {editMsg && <p role="status" className="p-3 rounded-md bg-slate-100 text-sm">{editMsg}</p>}
+              <div className="divide-y rounded-lg border">
                 {editing.role === "employee" && !editing.deactivated && (
-                  <button type="button" onClick={() => restrict(editing)} className={editing.restricted ? outlineBtn : "min-h-11 px-3 rounded bg-yellow-400 text-yellow-950 text-sm font-semibold"}>{editing.restricted ? "Lift restriction" : "Restrict from Check out"}</button>
+                  <div className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="text-sm">Check out: {editing.restricted ? <span className="px-2 py-0.5 rounded bg-yellow-100 text-yellow-900 font-medium">Restricted</span> : <span className="text-green-800 font-medium">Allowed</span>}</span>
+                    <button type="button" onClick={() => restrict(editing)} className={`${editing.restricted ? outlineBtn : yellowBtn} w-32`}>{editing.restricted ? "Lift" : "Restrict"}</button>
+                  </div>
                 )}
-                <button type="button" onClick={() => deactivate(editing)} className={`min-h-11 px-3 rounded text-white text-sm font-medium ${editing.deactivated ? "bg-green-700" : "bg-red-600"}`}>{editing.deactivated ? "Reactivate" : "Deactivate"}</button>
+                <div className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="text-sm">Account: {editing.deactivated ? <span className="text-slate-500 font-medium">Deactivated</span> : <span className="text-green-800 font-medium">Active</span>}</span>
+                  <button type="button" onClick={() => deactivate(editing)} className={`${editing.deactivated ? greenBtn : redBtn} w-32`}>{editing.deactivated ? "Reactivate" : "Deactivate"}</button>
+                </div>
               </div>
-              {me?.role === "admin" && <>
-              <form onSubmit={(e) => changeEmail(e, editing)} className="flex gap-2 items-end">
-                <label className="flex-1 min-w-0 text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" className="block w-full min-h-11 border rounded px-3" /></label>
-                <button type="submit" className={`${outlineBtn} shrink-0`}>Save</button>
-              </form>
-              </>}
+              {me?.role === "admin" && (
+                <form onSubmit={(e) => changeEmail(e, editing)} className="flex gap-2 items-end">
+                  <label className="flex-1 min-w-0 text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" className="block w-full min-h-11 border rounded-md px-3" /></label>
+                  <button type="submit" className={`${outlineBtn} w-24 shrink-0`}>Save</button>
+                </form>
+              )}
               <form onSubmit={(e) => resetPassword(e, editing)} className="space-y-1">
                 <div className="flex gap-2 items-end">
-                  <label className="flex-1 min-w-0 text-sm">New password (8+), give it to them<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full min-h-11 border rounded px-3" /></label>
-                  <button type="submit" className={`${outlineBtn} shrink-0`}>Reset</button>
+                  <label className="flex-1 min-w-0 text-sm">New password (8+)<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full min-h-11 border rounded-md px-3" /></label>
+                  <button type="submit" className={`${outlineBtn} w-24 shrink-0`}>Reset</button>
                 </div>
-                <p className="text-xs text-slate-600">Their old password stops working. To also sign them out now, Deactivate them.</p>
+                <p className="text-xs text-slate-600">Give it to them; their old one stops working. To also sign them out now, Deactivate them.</p>
               </form>
-              <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-                {me?.role === "admin" && <button type="button" onClick={() => deleteAccount(editing)} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete account</button>}
-                <form method="dialog" className="ml-auto"><button data-close className="min-h-12 px-4 rounded bg-slate-800 text-white font-medium">Close</button></form>
-              </div>
-            </dialog>
+              {me?.role === "admin" && (
+                <div className="border-t pt-4 space-y-1">
+                  <button type="button" onClick={() => deleteAccount(editing)} className={bigRedBtn}>Delete account</button>
+                  <p className="text-xs text-slate-600 text-center">Can&apos;t be undone in the app. Their Trips and history are kept.</p>
+                </div>
+              )}
+            </Modal>
           )}
         </div>
       )}

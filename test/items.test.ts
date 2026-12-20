@@ -9,8 +9,9 @@ process.env.AWS_ACCESS_KEY_ID = "AKIATESTTESTTESTTEST";
 process.env.AWS_SECRET_ACCESS_KEY = "test-secret";
 
 const { pool } = await import("../src/lib/db.ts");
-const { findItems } = await import("../src/lib/items.ts");
-const { checkOut, verify } = await import("../src/lib/trips.ts");
+const { deleteItem, findItems } = await import("../src/lib/items.ts");
+const { checkOut, returnItems, verify } = await import("../src/lib/trips.ts");
+const { findMovements } = await import("../src/lib/history.ts");
 
 beforeEach(reset);
 after(() => pool.end());
@@ -77,4 +78,28 @@ test("photos for a new batch: one different photo per unit when storage is on, n
   assert.match(photoKeysProblem(2, ["items/a", "items/a"], true)!, /its own photo/);
   assert.equal(photoKeysProblem(3, [], false), null);
   assert.match(photoKeysProblem(1, ["items/a"], false)!, /storage is off/);
+});
+
+test("deleting an Item: refused while it is out, then gone from lists and Check out, history kept", async () => {
+  await checkOut(EVE, { barcodes: [AST(1)], destination: "Hall B", due_at: "2030-01-01T10:00:00Z" });
+  assert.equal(await deleteItem(AST(1)), "in_use", "not while it is checked out");
+  await returnItems(EVE, [AST(1)], "good");
+
+  assert.equal(await deleteItem(AST(1)), "ok");
+  assert.equal(await deleteItem(AST(1)), "not_found", "already deleted");
+  assert.equal(await deleteItem("AST-999999"), "not_found");
+  assert.deepEqual(await findItems({ barcode: AST(1) }), [], "gone from lists, Stock and scanning");
+  assert.equal((await findItems()).length, 3);
+
+  const r = await checkOut(BOB, { barcodes: [AST(1)], destination: "Hall C", due_at: "2030-01-01T10:00:00Z" });
+  assert.deepEqual(r, { ok: false, reason: "items", unknown: [AST(1)], unavailable: [] }, "its barcode can't be checked out");
+  assert.equal((await findMovements({ id: EVE, role: "employee" }, { barcode: AST(1) })).length, 2, "its history stays");
+});
+
+test("an Item being checked out at the same moment as its delete ends up either deleted or out, never both", async () => {
+  for (let n = 0; n < 5; n++) {
+    await reset();
+    const [del, out] = await Promise.all([deleteItem(AST(1)), checkOut(EVE, { barcodes: [AST(1)], destination: "Hall B", due_at: "2030-01-01T10:00:00Z" })]);
+    assert.notEqual(del === "ok", out.ok, `round ${n}: exactly one wins`);
+  }
 });

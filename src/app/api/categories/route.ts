@@ -9,7 +9,7 @@ export async function GET() {
   if (s instanceof Response) return s;
   const { rows } = await pool.query<Category>(
     `SELECT c.id, c.name, count(i.id)::int AS items FROM categories c
-     LEFT JOIN items i ON i.category_id = c.id GROUP BY c.id ORDER BY c.name`,
+     LEFT JOIN items i ON i.category_id = c.id AND i.deleted_at IS NULL GROUP BY c.id ORDER BY c.name`,
   );
   return Response.json(rows);
 }
