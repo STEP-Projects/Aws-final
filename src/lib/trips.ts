@@ -82,8 +82,9 @@ export function checkOut(userId: number, input: { barcodes: string[]; destinatio
   const barcodes = [...new Set(input.barcodes)];
   return tx(async (c) => {
     // the employee's row lock makes two Check outs by one employee at once wait for each other
-    const { rows: me } = await c.query("SELECT restricted FROM users WHERE id=$1 FOR UPDATE", [userId]);
-    if (me[0]?.restricted) return { ok: false, reason: "restricted" };
+    const { rows: me } = await c.query("SELECT restricted, deactivated FROM users WHERE id=$1 FOR UPDATE", [userId]);
+    // deactivated/deleted while this request was on its way (the sign-in check ran before the lock)
+    if (me[0]?.restricted || me[0]?.deactivated) return { ok: false, reason: "restricted" };
     const { rows: open } = await c.query("SELECT 1 FROM trips WHERE user_id=$1 AND closed_at IS NULL LIMIT 1", [userId]);
     if (open.length) return { ok: false, reason: "trip_open" };
     const { ids, unknown, unavailable } = await lockItems(c, barcodes);

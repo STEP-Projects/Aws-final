@@ -26,6 +26,7 @@ erDiagram
         text role "employee | inventory_manager | admin"
         bool restricted
         bool deactivated
+        timestamptz deleted_at
     }
     categories {
         serial id PK
@@ -77,9 +78,10 @@ erDiagram
 | `password_hash` | text | bcrypt hash, never the password |
 | `role` | text | CHECK: `employee`, `inventory_manager`, `admin` (the old `management` role was removed; `db/schema.sql` turns any left into `inventory_manager`) |
 | `restricted` | boolean | default false; a manager blocked this employee from Check out and adding Items (e.g. until compensation is paid). Verify and Return still work |
-| `deactivated` | boolean | default false; instead of deleting: can't sign in, and every request checks it, so an open session ends too. Trips and history stay |
+| `deactivated` | boolean | default false; can't sign in, and every request checks it, so an open session ends too. Trips and history stay. Can be reactivated |
+| `deleted_at` | timestamptz | null; set when an admin deletes the account: it also becomes `deactivated`, disappears from People, and its `email` gets `#deleted-<id>` appended so a new account can use the address. The row, its Trips and history stay. Refused while the person has an open Trip |
 
-Accounts are created in Admin → People (`createUser` in `src/lib/users.ts`): a manager creates employees, an admin creates managers and employees. The same rule decides who may deactivate whom (never yourself). Demo users still come from `scripts/setup-db.mjs`.
+Accounts are created in Admin → People (`createUser` in `src/lib/users.ts`): a manager creates employees, an admin creates managers and employees. The same rule decides who may deactivate whom (never yourself). Only an admin changes a manager's or employee's email, resets their password, or deletes their account (`setEmail`, `setPassword`, `deleteUser`); nobody changes another admin or themselves this way. Demo users still come from `scripts/setup-db.mjs`.
 
 ### `categories`: kinds of Item
 | Column | Type | Key / rule |

@@ -85,7 +85,7 @@ src/
 | `POST /api/writeoff` | inventory_manager | Write-off a Missing Item after compensation: `{ barcode, notes }` → `{ trip_closed }`, 404 if not Missing | `writeOff` |
 | `GET /api/users` | inventory_manager | People: admins see everyone, managers see employees, with open Trip, Items out, Missing, restricted, deactivated | `listPeople` |
 | `POST /api/users` | inventory_manager | create an account `{ name, email, role, password }`: managers → employee only, admins → manager or employee; 409 if the email exists | `createUser` |
-| `POST /api/users/[id]` | inventory_manager | `{ restricted }`: block an employee from Check out, or lift it; `{ deactivated }`: account can't sign in, or reactivate (same who-manages-whom rule, never yourself) | `setRestricted`, `setDeactivated` |
+| `POST /api/users/[id]` | inventory_manager | `{ restricted }`: block an employee from Check out, or lift it; `{ deactivated }`: account can't sign in, or reactivate (same who-manages-whom rule, never yourself); admin only, for managers and employees: `{ email }`, `{ password }` (reset), `{ deleted: true }` (data kept; 409 during an open Trip) | `setRestricted`, `setDeactivated`, `setEmail`, `setPassword`, `deleteUser` |
 | `GET /api/dashboard` | inventory_manager | counts + out/overdue/missing lists | `findItems` |
 | `GET /api/history?barcode=&mine=1` | signed in (inventory_manager, admin see everyone's; any other role only its own; `mine=1` = only mine) | last 200 Movements, newest first (no screen uses it since History became Trip-based) | `findMovements` |
 | `POST /api/upload` | inventory_manager | presigned S3 PUT URL for a photo (501 if `S3_BUCKET` is empty) | `putUrl` |
