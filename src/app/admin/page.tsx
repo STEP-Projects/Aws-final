@@ -207,8 +207,8 @@ export default function Admin() {
                 <div className="mt-1 grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {files.map((f, i) => (
                     <label key={i} className={`min-h-11 rounded border px-3 py-2 text-sm ${f ? "border-green-700 text-green-800" : ""}`}>
-                      {f ? `✓ Unit ${i + 1}: photo taken` : `Unit ${i + 1}: take photo`}
-                      <input type="file" required accept="image/jpeg,image/png,image/webp" capture="environment"
+                      {f ? `✓ Unit ${i + 1}: photo added` : `Unit ${i + 1}: take or choose a photo`}
+                      <input type="file" required accept="image/jpeg,image/png,image/webp"
                         onChange={(e) => { const file = e.target.files?.[0] ?? null; setFiles((all) => all.map((x, j) => (j === i ? file : x))); }}
                         className="block w-full text-xs" />
                     </label>
