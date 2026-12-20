@@ -58,6 +58,9 @@ export default function Admin() {
   const [peopleMsg, setPeopleMsg] = useState("");
   const [find, setFind] = useState(""); // People search: name or email
   const [hideOff, setHideOff] = useState(false); // hide deactivated accounts
+  const [editing, setEditing] = useState<Person | null>(null); // the account open in the Edit dialog (admin)
+  const [editMsg, setEditMsg] = useState("");
+  const editTitle = useId();
   const [picked, setPicked] = useState<string[]>([]); // barcodes whose label is worn and gets reprinted
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
@@ -132,26 +135,26 @@ export default function Admin() {
   }
 
   // admin only: change a manager's or employee's email or password, or delete the account
-  async function changeEmail(r: Person) {
-    const email = prompt(`New sign-in email for ${r.name}`, r.email)?.trim();
-    if (!email || email === r.email) return;
-    try { await api(`/api/users/${r.id}`, { email }); setPeopleMsg(`${r.name} now signs in with ${email.toLowerCase()}.`); load(); } catch (e) { setErr((e as Error).message); }
+  async function changeEmail(ev: React.FormEvent<HTMLFormElement>, r: Person) {
+    ev.preventDefault();
+    const email = String(new FormData(ev.currentTarget).get("email")).trim();
+    try { await api(`/api/users/${r.id}`, { email }); setEditing({ ...r, email: email.toLowerCase() }); setEditMsg(`${r.name} now signs in with ${email.toLowerCase()}.`); load(); } catch (e) { setEditMsg((e as Error).message); }
   }
 
-  async function resetPassword(r: Person) {
-    const password = prompt(`New password for ${r.name} (8+ characters). Give it to them; their old password stops working. To also sign them out now, Deactivate them.`);
-    if (!password) return;
-    try { await api(`/api/users/${r.id}`, { password }); setPeopleMsg(`Password changed for ${r.name}.`); } catch (e) { setErr((e as Error).message); }
+  async function resetPassword(ev: React.FormEvent<HTMLFormElement>, r: Person) {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    try { await api(`/api/users/${r.id}`, { password: String(new FormData(form).get("password")) }); form.reset(); setEditMsg(`Password changed for ${r.name}. Give it to them.`); } catch (e) { setEditMsg((e as Error).message); }
   }
 
   // three warnings: the account goes for good from the app, but its Trips and history stay in the database
   async function deleteAccount(r: Person) {
-    if (r.destination) { setErr(`${r.name} still has an open Trip: Return or write off their Items first.`); return; }
+    if (r.destination) { setEditMsg(`${r.name} still has an open Trip: Return or write off their Items first.`); return; }
     if (!confirm(`Delete ${r.name}'s account?\n\nThey can't sign in and disappear from People. Their Trips and history are kept.`)) return;
     if (!confirm(`This can't be undone in the app.\nTo stop someone signing in for now, use Deactivate instead.\n\nStill delete ${r.name}?`)) return;
     const typed = prompt(`Last check: type ${r.email} to delete this account.`)?.trim().toLowerCase();
-    if (typed !== r.email.toLowerCase()) { if (typed !== undefined) setErr("The email didn't match; nothing was deleted."); return; }
-    try { await api(`/api/users/${r.id}`, { deleted: true }); setPeopleMsg(`${r.name}'s account was deleted; their history is kept.`); load(); } catch (e) { setErr((e as Error).message); }
+    if (typed !== r.email.toLowerCase()) { if (typed !== undefined) setEditMsg("The email didn't match; nothing was deleted."); return; }
+    try { await api(`/api/users/${r.id}`, { deleted: true }); setEditing(null); setPeopleMsg(`${r.name}'s account was deleted; their history is kept.`); load(); } catch (e) { setEditMsg((e as Error).message); }
   }
 
   const q = find.trim().toLowerCase();
@@ -289,14 +292,31 @@ export default function Admin() {
                 <button type="button" onClick={() => deactivate(r)} aria-label={`${r.deactivated ? "Reactivate" : "Deactivate"} ${r.name}`} className={`min-h-11 px-3 rounded text-white text-sm font-medium ${r.deactivated ? "bg-green-700" : "bg-red-600"}`}>{r.deactivated ? "Reactivate" : "Deactivate"}</button>
               </span>
             ))],
-            ...(me?.role === "admin" ? [["id", "Manage", (r: Person) => (r.id === me.id || r.role === "admin" ? "-" : (
-              <span className="flex items-center gap-2 whitespace-nowrap">
-                <button type="button" onClick={() => changeEmail(r)} aria-label={`Change email for ${r.name}`} className={outlineBtn}>Change email</button>
-                <button type="button" onClick={() => resetPassword(r)} aria-label={`Reset password for ${r.name}`} className={outlineBtn}>Reset password</button>
-                <button type="button" onClick={() => deleteAccount(r)} aria-label={`Delete ${r.name}'s account`} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete</button>
-              </span>
+            ...(me?.role === "admin" ? [["id", "Edit", (r: Person) => (r.id === me.id || r.role === "admin" ? "-" : (
+              <button type="button" onClick={() => { setEditMsg(""); setEditing(r); }} aria-label={`Edit ${r.name}`} className={outlineBtn}>Edit</button>
             ))]] satisfies Col<Person>[] : []),
           ]} />
+          {editing && (
+            // native modal: the browser makes the page inert, moves focus in, closes on Esc/back, and returns focus to Edit
+            <dialog ref={(d) => { if (d && !d.open) d.showModal(); }} onClose={() => setEditing(null)} aria-labelledby={editTitle}
+              className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg p-4 space-y-4 text-slate-900 backdrop:bg-black/50">
+              <h1 id={editTitle} className="text-lg font-semibold">Edit {editing.name}</h1>
+              {editMsg && <p role="status" className="p-2 rounded bg-slate-100 text-sm">{editMsg}</p>}
+              <form onSubmit={(e) => changeEmail(e, editing)} className="space-y-2">
+                <label className="block text-sm">Sign-in email<input name="email" type="email" required maxLength={120} defaultValue={editing.email} autoComplete="off" autoFocus className="block w-full border rounded px-3 py-2" /></label>
+                <button type="submit" className={outlineBtn}>Save email</button>
+              </form>
+              <form onSubmit={(e) => resetPassword(e, editing)} className="space-y-2">
+                <label className="block text-sm">New password (8+), give it to them<input name="password" required minLength={8} maxLength={72} autoComplete="new-password" className="block w-full border rounded px-3 py-2" /></label>
+                <p className="text-xs text-slate-600">Their old password stops working. To also sign them out now, Deactivate them.</p>
+                <button type="submit" className={outlineBtn}>Reset password</button>
+              </form>
+              <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+                <button type="button" onClick={() => deleteAccount(editing)} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete account</button>
+                <form method="dialog"><button className="min-h-12 px-4 rounded bg-slate-800 text-white font-medium">Close</button></form>
+              </div>
+            </dialog>
+          )}
         </div>
       )}
 
