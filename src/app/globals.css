@@ -38,3 +38,7 @@ html, body {
     min-height: 2.75rem;
   }
 }
+
+/* modal dialogs: scrolling over the backdrop or inside the dialog doesn't scroll the page behind it */
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
