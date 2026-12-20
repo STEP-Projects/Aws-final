@@ -61,6 +61,10 @@ _Avoid_: banned, blocked
 An account that can't sign in, used instead of deleting it so its **Trips** and history stay. A manager deactivates employees, an admin also managers. It can be reactivated (a sign-in from before, under 12 hours old, then works again).
 _Avoid_: deleted
 
+**Deleted** (Item):
+An **Item** a manager or admin removed from use (broken, sold): it is gone from Items, Stock and the dashboard, and its barcode no longer checks out. Its row and history stay. Only an Available or written-off **Item**; one that is out must be Returned or written off first.
+_Avoid_: retired, archived
+
 **Deleted** (account):
 An account an admin removed for good from the app: it can't sign in, it is gone from People, and its email can be used for a new account. Its row, **Trips** and history stay in the database, under its name. Not possible while the person has an open **Trip**. Use **Deactivated** when it may come back.
 _Avoid_: removed, erased

@@ -40,6 +40,7 @@ erDiagram
         text status "available | checked_out | missing"
         text condition "good | damaged"
         text photo_key "S3 key, nullable"
+        timestamptz deleted_at "null = in use"
     }
     trips {
         serial id PK
@@ -99,6 +100,7 @@ Accounts are created in Admin → People (`createUser` in `src/lib/users.ts`): a
 | `status` | text | CHECK: `available`, `checked_out`, `missing`, `lost` (default `available`) |
 | `condition` | text | CHECK: `good`, `damaged` (default `good`), set at Return |
 | `photo_key` | text | S3 object key or null; the browser gets a signed URL, never the key's file |
+| `deleted_at` | timestamptz | null; set when a manager or admin deletes the Item: it leaves every list, Stock and the dashboard counts, and its barcode can't be checked out. The row and its history stay. Only an Available or Lost Item that isn't on an open Trip |
 
 ### `trips`: one employee taking Items to one place
 | Column | Type | Key / rule |
