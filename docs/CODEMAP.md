@@ -72,7 +72,8 @@ src/
 | `GET /api/me` | signed in | who am I (`{ id, name, role }`) | `guard` |
 | `GET /api/items?status=` | signed in | all Items, newest first, with holder, overdue, photo URL | `findItems` |
 | `POST /api/items` | inventory_manager | `{ name, category, quantity, photo_keys }`: `quantity` Items, each with its own barcode and its own photo (one key per unit, required when S3 is on); `category` is typed: reused in any letter case, or created | `addItems` |
-| `GET /api/items/[barcode]` | signed in | one Item (used when scanning), 404 if unknown | `findItems` |
+| `GET /api/items/[barcode]` | signed in | one Item (used when scanning), 404 if unknown or deleted | `findItems` |
+| `POST /api/items/[barcode]` `{deleted:true}` | inventory_manager, admin | delete the Item, history kept; 409 while it is out or Missing | `deleteItem` |
 | `GET /api/categories` | signed in | categories with item counts | SQL in route |
 | `POST /api/categories` | inventory_manager | add a category (409 if the name exists) | SQL in route |
 | `GET /api/checkout` | signed in | my open Trips with the Items still out, `verified` and photo URLs (scan screen) | `openTrips` |
@@ -100,7 +101,7 @@ Where a route builds its response from a lib function or an object literal, `sat
 |---|---|---|
 | `/login` | anyone | `POST /api/auth/login` |
 | `/scan` | made for employees (any signed-in user can open it). The step follows the open Trip: Check out → (add forgotten Items) → Verify → Return; bottom bar Scan / Stock (free vs out and who has it, by Category, with search) / My items / History (my Trips; tap one for its Items) | items, items/[barcode], checkout, verify, checkin, missing, trips, trips/[id] |
-| `/admin` | inventory_manager, admin | dashboard, items, categories, trips, trips/[id], writeoff, upload, users |
+| `/admin` | inventory_manager, admin (tap an Item's name for its details: photo, status, history, Print its label, Delete item) | dashboard, items, items/[barcode], categories, history, trips, trips/[id], writeoff, upload, users |
 | `/admin/labels?barcodes=` | signed in | items: labels for the picked Items (reprint a worn label with the same barcode), width 30–100 mm, photo on/off |
 
 Pages are client components (`"use client"`). `useMe()` loads `/api/me` and sends the user to `/login` if there's no session.

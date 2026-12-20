@@ -20,7 +20,7 @@ export type Item = {
   overdue: boolean | null;
 };
 
-/** Items, newest first. Filter by barcode, by status, or neither. */
+/** Items, newest first, without deleted ones. Filter by barcode, by status, or neither. */
 export async function findItems(filter: { barcode?: string; status?: string } = {}): Promise<Item[]> {
   const { rows } = await pool.query(
     `SELECT i.id, i.barcode, i.name, i.status, i.condition, i.photo_key, c.name AS category,
@@ -30,11 +30,26 @@ export async function findItems(filter: { barcode?: string; status?: string } = 
      LEFT JOIN trip_items ti ON ti.item_id = i.id AND ti.returned_at IS NULL
      LEFT JOIN trips t ON t.id = ti.trip_id
      LEFT JOIN users u ON u.id = t.user_id
-     WHERE ($1::text IS NULL OR i.barcode = $1) AND ($2::text IS NULL OR i.status = $2)
+     WHERE i.deleted_at IS NULL AND ($1::text IS NULL OR i.barcode = $1) AND ($2::text IS NULL OR i.status = $2)
      ORDER BY i.id DESC`,
     [filter.barcode ?? null, filter.status ?? null],
   );
   return Promise.all(rows.map(async (r) => ({ ...r, photo_url: await photoUrl(r.photo_key) })));
+}
+
+/** Delete an Item but keep its row and history: it leaves every list and Stock, and its barcode can't be checked out.
+ * Only an Available or written-off (Lost) Item that isn't on an open Trip. */
+export async function deleteItem(barcode: string): Promise<"ok" | "not_found" | "in_use"> {
+  // one statement: a Check out at the same moment holds the row lock, and the status is checked again after it
+  const { rowCount } = await pool.query(
+    `UPDATE items i SET deleted_at = now()
+     WHERE barcode = $1 AND deleted_at IS NULL AND status IN ('available', 'lost')
+       AND NOT EXISTS (SELECT 1 FROM trip_items ti WHERE ti.item_id = i.id AND ti.returned_at IS NULL)`,
+    [barcode],
+  );
+  if (rowCount) return "ok";
+  const { rows } = await pool.query("SELECT 1 FROM items WHERE barcode = $1 AND deleted_at IS NULL", [barcode]);
+  return rows.length ? "in_use" : "not_found";
 }
 
 export type AddedItem = { id: number; barcode: string; name: string };

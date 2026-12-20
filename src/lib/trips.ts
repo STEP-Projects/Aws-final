@@ -60,9 +60,9 @@ export async function openTrips(userId: number): Promise<OpenTrip[]> {
   );
 }
 
-/** Locks the Items; the caller rejects the whole request if any is unknown or not Available. */
+/** Locks the Items; the caller rejects the whole request if any is unknown (or deleted) or not Available. */
 async function lockItems(c: PoolClient, barcodes: string[]) {
-  const { rows: items } = await c.query("SELECT id, barcode, status FROM items WHERE barcode = ANY($1) FOR UPDATE", [barcodes]);
+  const { rows: items } = await c.query("SELECT id, barcode, status FROM items WHERE barcode = ANY($1) AND deleted_at IS NULL FOR UPDATE", [barcodes]);
   const known = new Set(items.map((i) => i.barcode));
   return {
     ids: items.map((i) => i.id) as number[],

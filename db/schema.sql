@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS items (
   category_id INT NOT NULL REFERENCES categories(id),
   status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','checked_out','missing','lost')),
   condition TEXT NOT NULL DEFAULT 'good' CHECK (condition IN ('good','damaged')),
-  photo_key TEXT
+  photo_key TEXT,
+  deleted_at TIMESTAMPTZ -- deleted by a manager or admin: gone from lists and Check out, history kept
 );
 -- one trip = one employee taking a set of items to one destination
 CREATE TABLE IF NOT EXISTS trips (
@@ -73,3 +74,5 @@ ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('employee','in
 ALTER TABLE users ADD COLUMN IF NOT EXISTS restricted BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS deactivated BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+-- Dec 21, 2026: deleting an Item keeps its row and history
+ALTER TABLE items ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
