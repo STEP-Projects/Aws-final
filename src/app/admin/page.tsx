@@ -13,6 +13,7 @@ import TripHistory from "@/components/TripHistory";
 import type { WriteOffResponse } from "@/app/api/writeoff/route";
 
 const TABS = ["Dashboard", "Items", "Categories", "History", "People"] as const;
+const outlineBtn = "min-h-11 px-3 rounded border border-slate-500 bg-white text-slate-800 text-sm font-medium";
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 // [field, header, optional render]; the field must exist on the row type, so a renamed field fails tsc
@@ -55,6 +56,8 @@ export default function Admin() {
   const [people, setPeople] = useState<PeopleResponse>([]);
   const [person, setPerson] = useState({ name: "", email: "", password: "", role: "employee" });
   const [peopleMsg, setPeopleMsg] = useState("");
+  const [find, setFind] = useState(""); // People search: name or email
+  const [hideOff, setHideOff] = useState(false); // hide deactivated accounts
   const [picked, setPicked] = useState<string[]>([]); // barcodes whose label is worn and gets reprinted
   const [rev, setRev] = useState(0); // bumped by load(): remounts History so Refresh reloads it too
   const canEdit = me?.role === "inventory_manager" || me?.role === "admin";
@@ -128,6 +131,32 @@ export default function Admin() {
     try { await api(`/api/users/${r.id}`, { deactivated: !r.deactivated }); load(); } catch (e) { setErr((e as Error).message); }
   }
 
+  // admin only: change a manager's or employee's email or password, or delete the account
+  async function changeEmail(r: Person) {
+    const email = prompt(`New sign-in email for ${r.name}`, r.email)?.trim();
+    if (!email || email === r.email) return;
+    try { await api(`/api/users/${r.id}`, { email }); setPeopleMsg(`${r.name} now signs in with ${email.toLowerCase()}.`); load(); } catch (e) { setErr((e as Error).message); }
+  }
+
+  async function resetPassword(r: Person) {
+    const password = prompt(`New password for ${r.name} (8+ characters). Give it to them; their old password stops working. To also sign them out now, Deactivate them.`);
+    if (!password) return;
+    try { await api(`/api/users/${r.id}`, { password }); setPeopleMsg(`Password changed for ${r.name}.`); } catch (e) { setErr((e as Error).message); }
+  }
+
+  // three warnings: the account goes for good from the app, but its Trips and history stay in the database
+  async function deleteAccount(r: Person) {
+    if (r.destination) { setErr(`${r.name} still has an open Trip: Return or write off their Items first.`); return; }
+    if (!confirm(`Delete ${r.name}'s account?\n\nThey can't sign in and disappear from People. Their Trips and history are kept.`)) return;
+    if (!confirm(`This can't be undone in the app.\nTo stop someone signing in for now, use Deactivate instead.\n\nStill delete ${r.name}?`)) return;
+    const typed = prompt(`Last check: type ${r.email} to delete this account.`)?.trim().toLowerCase();
+    if (typed !== r.email.toLowerCase()) { if (typed !== undefined) setErr("The email didn't match; nothing was deleted."); return; }
+    try { await api(`/api/users/${r.id}`, { deleted: true }); setPeopleMsg(`${r.name}'s account was deleted; their history is kept.`); load(); } catch (e) { setErr((e as Error).message); }
+  }
+
+  const q = find.trim().toLowerCase();
+  const shownPeople = people.filter((r) => !(hideOff && r.deactivated) && `${r.name} ${r.email}`.toLowerCase().includes(q));
+
   async function addCat() {
     const n = prompt("Category name");
     if (n) api("/api/categories", { name: n }).then(load).catch((e) => setErr(e.message));
@@ -137,9 +166,9 @@ export default function Admin() {
     <main className="max-w-5xl mx-auto p-4 space-y-4">
       {/* sticky: name, Refresh/Sign out and the section tabs stay in view */}
       <div className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-3 pb-2 bg-slate-100/95 backdrop-blur border-b border-slate-200 space-y-2">
-      <header className="flex justify-between items-center">
+      <header className="flex justify-between items-center gap-3">
         <h1 className="text-lg font-semibold">Asset Tracker <span className="text-sm font-normal text-slate-500">· {me?.name} ({me?.role.replace("_", " ")})</span></h1>
-        <span className="flex shrink-0 gap-3"><button onClick={load} className="py-2 text-sm text-slate-600 underline">Refresh</button><button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button></span>
+        <span className="flex shrink-0 gap-2"><button onClick={load} className={outlineBtn}>Refresh</button><button onClick={() => logout(router)} className="min-h-11 px-3 rounded bg-slate-800 text-white text-sm font-medium">Sign out</button></span>
       </header>
       <nav aria-label="Admin sections" className="flex gap-1 bg-slate-200 p-1 rounded-lg w-fit max-w-full overflow-x-auto">
         {TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); load(); }} className={`px-2 sm:px-4 py-1.5 rounded-md text-sm ${tab === t ? "bg-white shadow font-medium" : ""}`}>{t}</button>)}
@@ -238,7 +267,11 @@ export default function Admin() {
             <button type="submit" className="min-h-11 px-4 rounded bg-slate-800 text-white">Create {person.role === "inventory_manager" ? "manager" : "employee"} account</button>
           </form>
           {peopleMsg && <p role="status" className="p-3 rounded bg-green-100 text-green-800 text-sm">{peopleMsg}</p>}
-          <Table caption="People" rows={people} cols={[
+          <div className="flex flex-wrap gap-3 items-center">
+            <label className="text-sm">Search<input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or email" className="block border rounded px-3 py-2" /></label>
+            <label className="text-sm flex items-center gap-2 min-h-11 self-end"><input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.target.checked)} className="size-5" />Hide deactivated</label>
+          </div>
+          <Table caption="People" rows={shownPeople} cols={[
             ["name", "Name"], ["email", "Email"],
             ["role", "Role", (r) => (r.role === "inventory_manager" ? "manager" : r.role)],
             ["destination", "Open Trip", (r) => (r.destination ? <span className={r.overdue ? "text-red-700 font-medium" : ""}>{r.destination} · due {fmt(r.due_at!)}{r.overdue && " (overdue)"}</span> : "-")],
@@ -246,16 +279,23 @@ export default function Admin() {
             ["missing", "Missing", (r) => <span className={r.missing ? "text-red-700 font-medium" : ""}>{r.missing}</span>],
             ["restricted", "Check out", (r) => (r.role !== "employee" || r.deactivated ? "-" : (
               <span className="flex items-center gap-2 whitespace-nowrap">
-                {r.restricted ? <span className="text-red-700 font-medium">Restricted</span> : <span className="text-green-800">Allowed</span>}
-                <button type="button" onClick={() => restrict(r)} className="min-h-11 text-sm underline">{r.restricted ? "Lift" : "Restrict"}</button>
+                {r.restricted ? <span className="px-2 py-1 rounded bg-yellow-100 text-yellow-900 font-medium">Restricted</span> : <span className="text-green-800">Allowed</span>}
+                <button type="button" onClick={() => restrict(r)} aria-label={`${r.restricted ? "Lift restriction for" : "Restrict"} ${r.name}`} className={r.restricted ? outlineBtn : "min-h-11 px-3 rounded bg-yellow-400 text-yellow-950 text-sm font-semibold"}>{r.restricted ? "Lift" : "Restrict"}</button>
               </span>
             ))],
             ["deactivated", "Account", (r) => (r.id === me?.id ? "you" : r.role === "admin" ? "-" : (
               <span className="flex items-center gap-2 whitespace-nowrap">
                 {r.deactivated ? <span className="text-slate-500 font-medium">Deactivated</span> : <span className="text-green-800">Active</span>}
-                <button type="button" onClick={() => deactivate(r)} className="min-h-11 text-sm underline">{r.deactivated ? "Reactivate" : "Deactivate"}</button>
+                <button type="button" onClick={() => deactivate(r)} aria-label={`${r.deactivated ? "Reactivate" : "Deactivate"} ${r.name}`} className={`min-h-11 px-3 rounded text-white text-sm font-medium ${r.deactivated ? "bg-green-700" : "bg-red-600"}`}>{r.deactivated ? "Reactivate" : "Deactivate"}</button>
               </span>
             ))],
+            ...(me?.role === "admin" ? [["id", "Manage", (r: Person) => (r.id === me.id || r.role === "admin" ? "-" : (
+              <span className="flex items-center gap-2 whitespace-nowrap">
+                <button type="button" onClick={() => changeEmail(r)} aria-label={`Change email for ${r.name}`} className={outlineBtn}>Change email</button>
+                <button type="button" onClick={() => resetPassword(r)} aria-label={`Reset password for ${r.name}`} className={outlineBtn}>Reset password</button>
+                <button type="button" onClick={() => deleteAccount(r)} aria-label={`Delete ${r.name}'s account`} className="min-h-12 px-5 rounded-md bg-red-700 text-white font-bold shadow">Delete</button>
+              </span>
+            ))]] satisfies Col<Person>[] : []),
           ]} />
         </div>
       )}

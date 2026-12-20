@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('employee','inventory_manager','admin')),
   restricted BOOLEAN NOT NULL DEFAULT false, -- a manager blocked this employee from Check out (e.g. until compensation is paid)
-  deactivated BOOLEAN NOT NULL DEFAULT false -- instead of deleting: can't sign in, history kept
+  deactivated BOOLEAN NOT NULL DEFAULT false, -- can't sign in, history kept; can be reactivated
+  deleted_at TIMESTAMPTZ -- an admin deleted it: hidden, can't sign in, email freed (renamed), history kept
 );
 CREATE TABLE IF NOT EXISTS categories (
   id SERIAL PRIMARY KEY,
@@ -71,3 +72,4 @@ ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('employee','inventory_manager','admin'));
 ALTER TABLE users ADD COLUMN IF NOT EXISTS restricted BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS deactivated BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;

@@ -140,7 +140,7 @@ export default function Scan() {
       <header className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-3 pb-2 bg-slate-100/95 backdrop-blur border-b border-slate-200 space-y-2">
         <div className="flex justify-between items-center">
           <h1 className="font-semibold">Hi {me?.name ?? "…"}</h1>
-          <button onClick={() => logout(router)} className="py-2 text-sm text-slate-600 underline">Sign out</button>
+          <button onClick={() => logout(router)} className="min-h-11 px-3 rounded bg-slate-800 text-white text-sm font-medium">Sign out</button>
         </div>
         {tab === "scan" && step && (
           <h2 className="text-lg font-semibold">
