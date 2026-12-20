@@ -12,7 +12,7 @@ import type { Person } from "@/lib/users";
 import TripHistory from "@/components/TripHistory";
 import type { WriteOffResponse } from "@/app/api/writeoff/route";
 
-const TABS = ["Dashboard", "Items", "Categories", "History", "People"] as const;
+const TABS = ["Dashboard", "Items", "History", "People"] as const; // Categories: the Items filter shows them, Add Item creates them
 const outlineBtn = "min-h-11 px-3 rounded border border-slate-500 bg-white text-slate-800 text-sm font-medium";
 const fmt = (d: string) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -47,7 +47,8 @@ export default function Admin() {
   const [cats, setCats] = useState<Category[]>([]);
   const [err, setErr] = useState("");
   const [name, setName] = useState("");
-  const [cat, setCat] = useState(""); // typed Category name: an existing one or a new one
+  const [cat, setCat] = useState(""); // Category name: an existing one or a new one
+  const [newCat, setNewCat] = useState(false); // "+ New category…" picked: cat is typed
   const [qty, setQty] = useState(1);
   const [qtyText, setQtyText] = useState("1"); // what is typed; clamped into qty when the field is left
   const [files, setFiles] = useState<(File | null)[]>([null]); // one photo per unit
@@ -109,7 +110,7 @@ export default function Admin() {
       try { photo_keys = await Promise.all(files.map((f) => upload(f!))); }
       catch (err) { if ((err as { status?: number }).status !== 501) throw err; } // 501: this server has no photo storage; add without photos
       const r = await api<AddItemsResponse>("/api/items", { name, category: cat, quantity: qty, photo_keys });
-      setAdded(r); setName(""); setCat(""); setQuantity("1"); setFiles([null]); form.reset(); load();
+      setAdded(r); setName(""); setCat(""); setNewCat(false); setQuantity("1"); setFiles([null]); form.reset(); load();
     } catch (err) { setErr((err as Error).message); } finally { setBusy(false); }
   }
 
@@ -160,11 +161,6 @@ export default function Admin() {
 
   const q = find.trim().toLowerCase();
   const shownPeople = people.filter((r) => !(hideOff && r.deactivated) && `${r.name} ${r.email}`.toLowerCase().includes(q));
-
-  async function addCat() {
-    const n = prompt("Category name");
-    if (n) api("/api/categories", { name: n }).then(load).catch((e) => setErr(e.message));
-  }
 
   return (
     <main className="max-w-5xl mx-auto p-4 space-y-4">
@@ -235,9 +231,14 @@ export default function Admin() {
             <form onSubmit={addItem} className="bg-white rounded-lg p-3 space-y-3">
               <div className="flex flex-wrap gap-2 items-end">
                 <label className="text-sm">Item name<input required value={name} onChange={(e) => setName(e.target.value)} className="block border rounded px-3 py-2" /></label>
-                <label className="text-sm">Category<input required list="category-names" value={cat} onChange={(e) => setCat(e.target.value)} autoComplete="off" placeholder="Pick or type a new one" className="block border rounded px-3 py-2" /></label>
-                <datalist id="category-names">{cats.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-                {cat.trim() && !cats.some((c) => c.name.toLowerCase() === cat.trim().toLowerCase()) && <span className="text-sm text-slate-600 self-center">New Category: {cat.trim()}</span>}
+                <label className="text-sm">Category
+                  <select required value={newCat ? "new" : String(cats.find((c) => c.name === cat)?.id ?? "")} onChange={(e) => { const v = e.target.value; setNewCat(v === "new"); setCat(cats.find((c) => String(c.id) === v)?.name ?? ""); }} className="block min-h-11 border rounded px-2 bg-white">
+                    <option value="" disabled>Choose…</option>
+                    {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    <option value="new">+ New category…</option>
+                  </select>
+                </label>
+                {newCat && <label className="text-sm">New category name<input required autoFocus value={cat} onChange={(e) => setCat(e.target.value)} autoComplete="off" className="block min-h-11 border rounded px-3" /></label>}
                 <label className="text-sm">Quantity<input type="number" min={1} max={50} value={qtyText} onChange={(e) => setQtyText(e.target.value)} onBlur={(e) => setQuantity(e.target.value)} className="block border rounded px-3 py-2 w-20" /></label>
               </div>
               <fieldset>
@@ -366,12 +367,6 @@ export default function Admin() {
         </div>
       )}
 
-      {tab === "Categories" && (
-        <div className="space-y-3">
-          {canEdit && <button onClick={addCat} className="px-4 py-2 rounded bg-slate-800 text-white text-sm">Add category</button>}
-          <Table caption="Categories" rows={cats} cols={[["name", "Category"], ["items", "Items"]]} />
-        </div>
-      )}
 
       {tab === "History" && <div className="max-w-2xl"><TripHistory all key={rev} /></div>}
     </main>
