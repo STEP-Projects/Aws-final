@@ -32,6 +32,7 @@ export default function Scan() {
   const [cond, setCond] = useState("good");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rev, setRev] = useState(0); // bumped by Refresh: remounts History so it loads again
 
   const trip = trips?.[0];
   const step: Step | null = !trips ? null : !trip ? "out" : !trip.verified ? (adding === trip.id ? "add" : "verify") : "in";
@@ -65,6 +66,9 @@ export default function Scan() {
       await loadTrips();
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); loadTrips(); } finally { setBusy(false); }
   }
+
+  // e.g. a manager changed something, or the Trip moved on on another device; scans not yet submitted stay unless the step changed
+  function refresh() { show(tab); if (tab !== "mine") loadTrips(); setRev((r) => r + 1); }
 
   function setAddingMode(on: boolean) { setAdding(on ? trip!.id : null); setList([]); setMsg(null); }
 
@@ -140,7 +144,10 @@ export default function Scan() {
       <header className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-3 pb-2 bg-slate-100/95 backdrop-blur border-b border-slate-200 space-y-2">
         <div className="flex justify-between items-center">
           <h1 className="font-semibold">Hi {me?.name ?? "…"}</h1>
-          <button onClick={() => logout(router)} className="min-h-11 px-3 rounded bg-slate-800 text-white text-sm font-medium">Sign out</button>
+          <span className="flex shrink-0 gap-2">
+            <button onClick={refresh} className="min-h-11 px-3 rounded border border-slate-500 bg-white text-slate-800 text-sm font-medium">Refresh</button>
+            <button onClick={() => logout(router)} className="min-h-11 px-3 rounded bg-slate-800 text-white text-sm font-medium">Sign out</button>
+          </span>
         </div>
         {tab === "scan" && step && (
           <h2 className="text-lg font-semibold">
@@ -276,7 +283,7 @@ export default function Scan() {
         ))
       )}
 
-      {tab === "history" && <TripHistory />}
+      {tab === "history" && <TripHistory key={rev} />}
 
       {/* sticky: the result of the last scan and the step's buttons stay above the bottom bar */}
       <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 px-4 py-2 bg-slate-100/95 backdrop-blur space-y-2 empty:hidden">
