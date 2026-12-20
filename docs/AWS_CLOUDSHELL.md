@@ -62,9 +62,37 @@ DONE
 
 1. **Admin → People**: create the real managers and employees.
 2. Same tab: **deactivate** `manager@demo.com` and `employee@demo.com` (their passwords are already random, so nobody can use them).
-3. **Admin → Items**: add the real equipment (type the Category, take a photo per unit), then **Print these labels** and stick each label on its unit.
+3. **Admin → Items**: add the real equipment (pick the Category, or **+ New category…**; take or choose a photo per unit), then **Print these labels** and stick each label on its unit.
 
-The admin account stays `admin@demo.com` ("Ada Admin"): the app can't create a second admin yet.
+The admin account stays `admin@demo.com` ("Ada Admin"). Admins are managed on the database, not in the app (a super admin is future scope): see the next section.
+
+## Admin accounts (on the database)
+
+In CloudShell, once (installs the two libraries the scripts need, outside the repo):
+
+```bash
+mkdir -p ~/dbtools && cd ~/dbtools && npm i -s pg@8 bcryptjs@3 && cp ~/Aws-final/scripts/set-password.mjs .
+APP_ID=$(aws amplify list-apps --region ap-southeast-1 --query "apps[?repository=='https://github.com/STEP-Projects/Aws-final'].appId" --output text)
+export DATABASE_URL=$(aws amplify get-app --region ap-southeast-1 --app-id "$APP_ID" --query 'app.environmentVariables.DATABASE_URL' --output text)
+```
+
+(`DATABASE_URL` holds the database password: don't paste it anywhere or screenshot it.)
+
+**Reset an admin's password** (for example a forgotten one):
+
+```bash
+cd ~/dbtools && node set-password.mjs admin@demo.com 'a-new-strong-password'
+```
+
+**Add another admin:** create the person as a **manager** in Admin → People, then:
+
+```bash
+cd ~/dbtools && node -e 'const pg = require("pg"); const c = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+c.connect().then(() => c.query("UPDATE users SET role = $1 WHERE email = lower($2) AND deleted_at IS NULL", ["admin", process.argv[1]]))
+  .then((r) => { console.log(r.rowCount ? "Now an admin" : "No such account"); return c.end(); })' new.admin@company.com
+```
+
+They sign in again to get the admin screens.
 
 ---
 
